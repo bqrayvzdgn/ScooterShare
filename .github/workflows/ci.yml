@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      # TreatWarningsAsErrors is on, so any analyzer warning fails here.
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      # Unit + architecture tests: fast, no Docker. A module boundary violation fails this step.
+      - name: Unit and architecture tests
+        run: dotnet test --no-build --configuration Release --filter "Category=Unit" --logger trx --results-directory TestResults
+
+      # Testcontainers starts PostgreSQL/PostGIS and RabbitMQ using the runner's Docker daemon.
+      - name: Integration tests
+        run: dotnet test --no-build --configuration Release --filter "Category=Integration" --logger trx --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx

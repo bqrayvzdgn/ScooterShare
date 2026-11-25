@@ -1,0 +1,10 @@
+<Project>
+  <!-- Sample "modules" used only to prove the architecture rules catch violations. Plain libraries,
+       not test projects; they are never referenced by the API. -->
+  <PropertyGroup>
+    <IsSharedTestLibrary>true</IsSharedTestLibrary>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+</Project>
