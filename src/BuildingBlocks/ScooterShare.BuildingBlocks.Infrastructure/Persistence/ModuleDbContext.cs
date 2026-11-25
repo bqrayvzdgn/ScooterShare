@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using ScooterShare.BuildingBlocks.Contracts;
+using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
 
 namespace ScooterShare.BuildingBlocks.Infrastructure.Persistence;
 
@@ -12,7 +13,8 @@ namespace ScooterShare.BuildingBlocks.Infrastructure.Persistence;
 /// <item>everything lives in the module's own PostgreSQL schema (<see cref="Schema"/>), including the
 /// EF migrations history table, so each module migrates independently;</item>
 /// <item><c>snake_case</c> table/column/index names (EFCore.NamingConventions);</item>
-/// <item>every strongly-typed ID is stored as a <c>uuid</c> column without per-property configuration.</item>
+/// <item>every strongly-typed ID is stored as a <c>uuid</c> column without per-property configuration;</item>
+/// <item>the module's <c>outbox_messages</c> and <c>inbox_messages</c> tables.</item>
 /// </list>
 /// </summary>
 public abstract class ModuleDbContext : DbContext
@@ -44,6 +46,10 @@ public abstract class ModuleDbContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
+
+        // Every module owns an Outbox and an Inbox inside its own schema (ARCHITECTURE.md §13).
+        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

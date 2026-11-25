@@ -1,5 +1,6 @@
 using ScooterShare.Api;
 using ScooterShare.BuildingBlocks.Infrastructure.Api;
+using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
 using ScooterShare.BuildingBlocks.Infrastructure.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,8 @@ builder.Services.AddHealthChecks()
     .AddNpgSql(postgres, name: "postgres")
     .AddRedis(redis, name: "redis");
 
+// RabbitMQ via MassTransit; modules pass their assemblies so their consumers are registered.
+builder.AddScooterShareMessaging(Modules.Assemblies);
 builder.AddModules();
 
 var app = builder.Build();
