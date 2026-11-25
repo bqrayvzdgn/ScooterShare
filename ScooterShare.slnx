@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Contracts/ScooterShare.BuildingBlocks.Contracts.csproj" />
+    <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Domain/ScooterShare.BuildingBlocks.Domain.csproj" />
+    <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Infrastructure/ScooterShare.BuildingBlocks.Infrastructure.csproj" />
+  </Folder>
+</Solution>
