@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Bootstrapper/">
+    <Project Path="src/Bootstrapper/ScooterShare.Api/ScooterShare.Api.csproj" />
+  </Folder>
   <Folder Name="/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Contracts/ScooterShare.BuildingBlocks.Contracts.csproj" />
     <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Domain/ScooterShare.BuildingBlocks.Domain.csproj" />
