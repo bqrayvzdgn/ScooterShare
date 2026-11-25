@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BuildingBlocks\ScooterShare.BuildingBlocks.Contracts\ScooterShare.BuildingBlocks.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\BuildingBlocks\ScooterShare.BuildingBlocks.Domain\ScooterShare.BuildingBlocks.Domain.csproj" />
+    <ProjectReference Include="..\..\src\BuildingBlocks\ScooterShare.BuildingBlocks.Infrastructure\ScooterShare.BuildingBlocks.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
