@@ -7,4 +7,7 @@
     <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Domain/ScooterShare.BuildingBlocks.Domain.csproj" />
     <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Infrastructure/ScooterShare.BuildingBlocks.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ScooterShare.BuildingBlocks.Tests/ScooterShare.BuildingBlocks.Tests.csproj" />
+  </Folder>
 </Solution>
