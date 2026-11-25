@@ -1,3 +1,6 @@
+using System.Reflection;
+using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
+
 namespace ScooterShare.Api;
 
 /// <summary>
@@ -18,7 +21,11 @@ internal static class Modules
     public static readonly string[] ActivitySourceAndMeterNames =
     [
         "ScooterShare.Api",
+        MessagingTelemetry.Name,
     ];
+
+    /// <summary>Module assemblies scanned for integration event consumers.</summary>
+    public static readonly Assembly[] Assemblies = [];
 
     public static IHostApplicationBuilder AddModules(this IHostApplicationBuilder builder)
     {

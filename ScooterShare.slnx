@@ -8,6 +8,8 @@
     <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Infrastructure/ScooterShare.BuildingBlocks.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ScooterShare.BuildingBlocks.IntegrationTests/ScooterShare.BuildingBlocks.IntegrationTests.csproj" />
     <Project Path="tests/ScooterShare.BuildingBlocks.Tests/ScooterShare.BuildingBlocks.Tests.csproj" />
+    <Project Path="tests/ScooterShare.TestInfrastructure/ScooterShare.TestInfrastructure.csproj" />
   </Folder>
 </Solution>

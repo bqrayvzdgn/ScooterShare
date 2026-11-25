@@ -1,21 +1,26 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
-  <!-- Shared settings for every test project (xUnit v3 test projects are executables). -->
+  <!-- Shared settings for every test project (xUnit v3 test projects are executables).
+       ScooterShare.TestInfrastructure is a plain library of fixtures/helpers, not a test project. -->
   <PropertyGroup>
+    <IsSharedTestLibrary Condition="'$(MSBuildProjectName)' == 'ScooterShare.TestInfrastructure'">true</IsSharedTestLibrary>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IsSharedTestLibrary)' != 'true'">
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(IsSharedTestLibrary)' != 'true'">
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(IsSharedTestLibrary)' != 'true'">
     <Using Include="Shouldly" />
     <Using Include="Xunit" />
   </ItemGroup>
