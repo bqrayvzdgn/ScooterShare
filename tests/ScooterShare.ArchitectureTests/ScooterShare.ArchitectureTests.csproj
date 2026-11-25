@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The API references every module, so it is the entry point for discovering the real system. -->
+    <ProjectReference Include="..\..\src\Bootstrapper\ScooterShare.Api\ScooterShare.Api.csproj" />
+    <!-- Deliberately broken sample modules: prove each rule actually fails on a violation. -->
+    <ProjectReference Include="..\ArchitectureFixtures\ScooterShare.Modules.Alpha\ScooterShare.Modules.Alpha.csproj" />
+    <ProjectReference Include="..\ArchitectureFixtures\ScooterShare.Modules.Beta\ScooterShare.Modules.Beta.csproj" />
+  </ItemGroup>
+
+</Project>

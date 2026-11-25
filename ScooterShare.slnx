@@ -8,8 +8,14 @@
     <Project Path="src/BuildingBlocks/ScooterShare.BuildingBlocks.Infrastructure/ScooterShare.BuildingBlocks.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ScooterShare.ArchitectureTests/ScooterShare.ArchitectureTests.csproj" />
     <Project Path="tests/ScooterShare.BuildingBlocks.IntegrationTests/ScooterShare.BuildingBlocks.IntegrationTests.csproj" />
     <Project Path="tests/ScooterShare.BuildingBlocks.Tests/ScooterShare.BuildingBlocks.Tests.csproj" />
     <Project Path="tests/ScooterShare.TestInfrastructure/ScooterShare.TestInfrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/ArchitectureFixtures/">
+    <Project Path="tests/ArchitectureFixtures/ScooterShare.Modules.Alpha/ScooterShare.Modules.Alpha.csproj" />
+    <Project Path="tests/ArchitectureFixtures/ScooterShare.Modules.Beta/ScooterShare.Modules.Beta.csproj" />
+    <Project Path="tests/ArchitectureFixtures/ScooterShare.Modules.Beta.Contracts/ScooterShare.Modules.Beta.Contracts.csproj" />
   </Folder>
 </Solution>
