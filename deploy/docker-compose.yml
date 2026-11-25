@@ -1,0 +1,78 @@
+# ScooterShare local environment.
+#   Infrastructure only:   docker compose -f deploy/docker-compose.yml up -d
+#   Everything + devices:  docker compose -f deploy/docker-compose.yml --profile demo up
+# Development credentials can be overridden in deploy/.env (see .env.example); the defaults are dev-only values.
+name: scootershare
+
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-scootershare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scootershare}
+      POSTGRES_DB: scootershare
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once on an empty volume: PostGIS extension + separate telemetry database.
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/20_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d scootershare"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-scootershare}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-scootershare}
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      # Reading one message from the broker's own $SYS topic proves it accepts MQTT connections.
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -t '$$SYS/broker/uptime' -C 1 -W 3"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  aspire-dashboard:
+    # Receives OpenTelemetry data over OTLP and shows traces, metrics and logs in one UI.
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "18888:18888"   # UI
+      - "4317:18889"    # OTLP/gRPC
+      - "4318:18890"    # OTLP/HTTP
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025", "1025:1025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
