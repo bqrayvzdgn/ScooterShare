@@ -74,5 +74,22 @@ services:
       timeout: 3s
       retries: 20
 
+  api:
+    build:
+      context: ..
+      dockerfile: src/Bootstrapper/ScooterShare.Api/Dockerfile
+    profiles: ["app", "demo"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=scootershare;Username=${POSTGRES_USER:-scootershare};Password=${POSTGRES_PASSWORD:-scootershare}
+      ConnectionStrings__Redis: redis:6379
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-scootershare}:${RABBITMQ_PASSWORD:-scootershare}@rabbitmq:5672
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+    ports: ["8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
 volumes:
   pgdata:
