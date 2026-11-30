@@ -8,7 +8,7 @@
   <!-- ASP.NET Core / hosting (MIT) -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
-    <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
+    <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
   </ItemGroup>
 
   <!-- Authentication (MIT): JWT validation middleware. The password hasher already ships in the ASP.NET Core framework. -->
