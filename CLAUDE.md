@@ -13,8 +13,10 @@ docker compose -f deploy/docker-compose.yml --profile demo up   # her şey + sim
 dotnet build                                               # uyarısız geçmeli
 dotnet test                                                # Docker gerekir (Testcontainers)
 dotnet test --filter "Category!=EndToEnd"                  # hızlı döngü
+dotnet tool restore                                        # dotnet-ef yerel araç olarak sabitlenmiş (dotnet-tools.json)
 dotnet ef migrations add <Name> -p src/Modules/<M>/ScooterShare.Modules.<M> -c <M>DbContext -o Infrastructure/Migrations
 ```
+EF üretilen migration sınıfını `public` bırakır; mimari test ("modülde tek public tip") bunu reddeder, o yüzden sınıfı `internal` yap.
 Arayüzler: Swagger `:8080/swagger`, Aspire Dashboard `:18888`, RabbitMQ `:15672`, Mailpit `:8025`.
 
 ## Çalışma şekli (Claude için)

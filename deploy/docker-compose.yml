@@ -84,6 +84,8 @@ services:
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=scootershare;Username=${POSTGRES_USER:-scootershare};Password=${POSTGRES_PASSWORD:-scootershare}
       ConnectionStrings__Redis: redis:6379
       ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-scootershare}:${RABBITMQ_PASSWORD:-scootershare}@rabbitmq:5672
+      # Development default only; any real deployment must set its own secret (at least 32 characters).
+      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-signing-key-change-me-0123456789}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
     ports: ["8080:8080"]
     depends_on:

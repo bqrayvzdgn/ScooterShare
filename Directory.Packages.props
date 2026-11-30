@@ -11,6 +11,11 @@
     <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
   </ItemGroup>
 
+  <!-- Authentication (MIT): JWT validation middleware. The password hasher already ships in the ASP.NET Core framework. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+  </ItemGroup>
+
   <!-- Health checks (Apache-2.0) -->
   <ItemGroup>
     <PackageVersion Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
@@ -30,6 +35,8 @@
   <ItemGroup>
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
+    <!-- Design-time only (MIT): needed by `dotnet ef migrations add`; never flows to consumers (PrivateAssets=all). -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
   </ItemGroup>
 
   <!-- Messaging: MassTransit 8.x is Apache-2.0; v9+ is commercial (CLAUDE.md, ARCHITECTURE.md K7). Do not upgrade to 9. -->
@@ -41,6 +48,7 @@
   <!-- Tests: xUnit v3 (Apache-2.0), Shouldly (BSD-3-Clause), Microsoft test SDK (MIT) -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
