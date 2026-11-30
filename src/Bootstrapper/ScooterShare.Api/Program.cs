@@ -1,5 +1,6 @@
 using ScooterShare.Api;
 using ScooterShare.BuildingBlocks.Infrastructure.Api;
+using ScooterShare.BuildingBlocks.Infrastructure.Auth;
 using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
 using ScooterShare.BuildingBlocks.Infrastructure.Observability;
 
@@ -7,6 +8,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddScooterShareObservability("scootershare-api", Modules.ActivitySourceAndMeterNames);
 builder.Services.AddScooterShareApiDefaults();
+// JWT validation for every module's endpoints; Identity also reads the same options to issue tokens.
+builder.Services.AddScooterShareAuthentication();
 
 var postgres = builder.Configuration.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("Connection string 'Postgres' is missing.");
@@ -25,6 +28,10 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+// Order matters: find out who the caller is, then decide what they may do.
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapOpenApi();
 app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "ScooterShare API v1"));

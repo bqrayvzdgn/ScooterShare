@@ -1,5 +1,6 @@
 using System.Reflection;
 using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
+using ScooterShare.Modules.Identity;
 
 namespace ScooterShare.Api;
 
@@ -22,18 +23,24 @@ internal static class Modules
     [
         "ScooterShare.Api",
         MessagingTelemetry.Name,
+        IdentityModule.TelemetryName,
     ];
 
     /// <summary>Module assemblies scanned for integration event consumers.</summary>
-    public static readonly Assembly[] Assemblies = [];
+    public static readonly Assembly[] Assemblies =
+    [
+        IdentityModule.Assembly,
+    ];
 
     public static IHostApplicationBuilder AddModules(this IHostApplicationBuilder builder)
     {
+        builder.AddIdentityModule();
         return builder;
     }
 
     public static IEndpointRouteBuilder MapModules(this IEndpointRouteBuilder app)
     {
+        app.MapIdentityEndpoints();
         return app;
     }
 }
