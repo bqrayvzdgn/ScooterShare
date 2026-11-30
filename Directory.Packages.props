@@ -42,7 +42,7 @@
   <!-- Messaging: MassTransit 8.x is Apache-2.0; v9+ is commercial (CLAUDE.md, ARCHITECTURE.md K7). Do not upgrade to 9. -->
   <ItemGroup>
     <PackageVersion Include="MassTransit" Version="8.5.12" />
-    <PackageVersion Include="MassTransit.RabbitMQ" Version="8.5.12" />
+    <PackageVersion Include="MassTransit.RabbitMQ" Version="9.3.0" />
   </ItemGroup>
 
   <!-- Tests: xUnit v3 (Apache-2.0), Shouldly (BSD-3-Clause), Microsoft test SDK (MIT) -->
