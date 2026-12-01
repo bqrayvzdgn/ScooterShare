@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Fleet\ScooterShare.Modules.Fleet\ScooterShare.Modules.Fleet.csproj" />
+  </ItemGroup>
+
+</Project>
