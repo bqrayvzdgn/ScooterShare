@@ -53,7 +53,7 @@
 | Runtime | **.NET 10 (LTS)** — bkz. [Karar K1](#19-kararlar-ve-ödünleşimler) |
 | Veritabanı | PostgreSQL 17 + PostGIS, EF Core 10 (Npgsql + NetTopologySuite) |
 | Önbellek / yakındaki araçlar | Redis 7 (GEO komutları) |
-| Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** |
+| Mesajlaşma | MassTransit **8.x**: modüller arası süreç içi (in-memory) transport, Telemetry ile RabbitMQ — bkz. [K3](#19-kararlar-ve-ödünleşimler) |
 | Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) |
 | Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) |
 | Gözlemlenebilirlik | OpenTelemetry → .NET Aspire Dashboard (geliştirme) |
@@ -108,7 +108,7 @@ flowchart LR
     Mosquitto <--> Ingest
     Gateway --> Mosquitto
 
-    Monolith <-->|integration events| RabbitMQ[(RabbitMQ)]
+    Monolith <-->|Telemetry ile integration eventler| RabbitMQ[(RabbitMQ)]
     Telemetry <-->|integration events| RabbitMQ
 
     Monolith --> Postgres[(PostgreSQL + PostGIS<br/>modül başına şema)]
@@ -154,7 +154,7 @@ Telemetri servisi kendi veritabanını (`telemetry`) kullanır. Aynı PostgreSQL
 | Telemetri (servis) | `Telemetry` | MQTT alımı, tekrar/sıra kontrolü, GPS filtreleme, bağlantı takibi, cihaz komut geçidi | Ham telemetri noktaları, cihaz komutları, cihaz kimlik bilgileri | MDS durumu (Fleet'e event gönderir) |
 
 ### Kiralama neden durumun "kilidini" tutuyor?
-Bir scooter'ın **kimde olduğu** sorusunun tek sahibi `Rentals`'tır. Yarış durumu `Rentals` şemasındaki bir unique indeksle çözülür (bkz. [9.1](#91-aynı-scooterı-iki-kişinin-aynı-anda-kiralaması)). `Fleet` ise aracın **MDS durumunun** sahibidir ve bu durumu `Rentals`/`Telemetry` eventlerinden türetir. Böylece "kim kiraladı" ve "araç hangi durumda" ayrı sorumluluklar olarak kalır.
+Bir scooter'ın **kimde olduğu** sorusunun tek sahibi `Rentals`'tır. Kural `Rental` aggregate'inde yaşar; yarış durumunu `Rentals` şemasındaki bir unique indeks son güvenlik ağı olarak kapatır (bkz. [9.1](#91-aynı-scooterı-iki-kişinin-aynı-anda-kiralaması)). `Fleet` ise aracın **MDS durumunun** sahibidir ve bu durumu `Rentals`/`Telemetry` eventlerinden türetir. Böylece "kim kiraladı" ve "araç hangi durumda" ayrı sorumluluklar olarak kalır.
 
 ---
 
@@ -329,12 +329,14 @@ sequenceDiagram
     participant R as Rentals
     participant B as Billing
     participant F as Fleet
+    participant Z as Zones
     participant T as Telemetry
     participant S as Scooter (MQTT)
 
     U->>R: POST /rentals {vehicleId} (Idempotency-Key)
-    R->>F: IFleetModuleApi.GetVehicleAsync (müsait mi?)
-    R->>R: INSERT rental (PaymentPending) — unique indeks yarışı çözer
+    R->>F: IFleetModuleApi.GetVehicleAsync (müsait mi? son konum?)
+    R->>Z: IZonesModuleApi.EvaluateAsync (ride_start_allowed mı?)
+    R->>R: Rental.Start (domain kuralı) + INSERT (PaymentPending) — unique indeks yarışı çözer
     R-->>U: 202 Accepted {rentalId}
     R--)B: RentalRequested (outbox)
     B->>B: FakePaymentProvider.Authorize
@@ -349,6 +351,8 @@ sequenceDiagram
     R--)F: TripStarted → on_trip
     U->>R: GET /rentals/{id} (polling) → Active
 ```
+
+Bölge izni yoksa (`ride_start_allowed = false`) kiralama hiç kaydedilmez ve `422` döner (K15). Aracın son konumu `IFleetModuleApi`'den gelir (Fleet'in Redis GEO okuma modeli).
 
 İstemci `202 Accepted` alır ve kiralamanın durumunu `GET /rentals/{id}` ile sorgular (ileride SSE eklenebilir). Bu, gerçek uygulamalardaki "Kilit açılıyor..." ekranının karşılığıdır.
 
@@ -367,7 +371,9 @@ sequenceDiagram
 
 **Problem:** İki kullanıcı aynı anda "Kirala"ya basar. İki istek de "araç müsait mi?" kontrolünden geçer, ikisi de kiralama oluşturur. Klasik check-then-act yarışı.
 
-**Çözüm: veritabanı kısıtı tek hakem olsun.**
+**Çözüm: kural domain'de, zorlama atomik; veritabanı kısıtı son güvenlik ağı (K6).**
+
+`Rental.Start` geçersiz durumu `Result.Failure` ile reddeder; kuralın nerede yaşadığı budur. Ama "kontrol et, sonra yaz" iki adımdır ve yarışa açıktır. Aracın durum satırı `Fleet`'in şemasındadır ve `Rentals` ona SQL ile dokunamaz; bu yüzden atomik hakem `rentals` tablosundaki kısmi unique indekstir. Kod hatalı olsa bile garanti bozulmaz.
 
 ```sql
 -- Bir araç aynı anda tek bir açık kiralamada olabilir
@@ -495,7 +501,7 @@ Ayrıca: `ts` sunucu saatinden 30 sn'den fazla ileride olan mesajlar `clock_skew
 
 Metrikler: `telemetry.mqtt.duplicates_total`, `telemetry.mqtt.out_of_order_total`, `telemetry.mqtt.backfilled_total`.
 
-**RabbitMQ tarafı:** Outbox "en az bir kez" yayınlar, dolayısıyla modül tüketicileri de tekrar görebilir. Her modülün **Inbox** tablosu `(message_id, consumer)` ile tekrarı engeller (bkz. [13](#13-outbox--inbox)).
+**Bus tarafı:** Outbox "en az bir kez" yayınlar, dolayısıyla modül tüketicileri de tekrar görebilir. Her modülün **Inbox** tablosu `(message_id, consumer)` ile tekrarı engeller (bkz. [13](#13-outbox--inbox)).
 
 ---
 
@@ -675,9 +681,9 @@ Redis'teki her veri **türetilmiş** veridir ve PostgreSQL'den yeniden kurulabil
 
 ## 13. Outbox / Inbox
 
-**Problem:** "Veritabanına yaz, sonra RabbitMQ'ya yayınla" iki ayrı sistemdir; arada uygulama çökerse event kaybolur (veya tersi sırada, olmamış bir şey için event gider).
+**Problem:** "Veritabanına yaz, sonra bus'a yayınla" iki ayrı sistemdir; arada uygulama çökerse event kaybolur (veya tersi sırada, olmamış bir şey için event gider). Modüller arası bus süreç içi olduğu için (K3) çökmede bellekteki mesaj da gider; Outbox bu yüzden yine şarttır.
 
-**Outbox:** Event, iş verisiyle **aynı transaction'da** modülün `outbox_messages` tablosuna yazılır. Arka planda çalışan `OutboxProcessor<TDbContext>` tabloyu okur (`FOR UPDATE SKIP LOCKED`), MassTransit ile RabbitMQ'ya yayınlar ve `processed_at` işaretler. Sonuç: en az bir kez teslim.
+**Outbox:** Event, iş verisiyle **aynı transaction'da** modülün `outbox_messages` tablosuna yazılır. Arka planda çalışan `OutboxProcessor<TDbContext>` tabloyu okur (`FOR UPDATE SKIP LOCKED`), MassTransit ile yayınlar (modüller arası süreç içi transport, Telemetry'ye giden mesajlar RabbitMQ) ve `processed_at` işaretler. Sonuç: en az bir kez teslim.
 
 ```
 outbox_messages (id PK, type, payload jsonb, occurred_at, trace_parent,
@@ -689,7 +695,7 @@ inbox_messages  (message_id, consumer, processed_at, PRIMARY KEY (message_id, co
 
 **Aggregate'ten outbox'a:** Aggregate'ler domain event biriktirir. `SaveChanges` sırasında bir EF Core interceptor bu eventleri integration event'e çevirip outbox'a ekler. Handler'lar hiçbir zaman doğrudan `IPublishEndpoint.Publish` çağırmaz.
 
-**MassTransit topolojisi:** Her modülün tüketicileri kendi kuyruğuna bağlanır (`rentals.device-command-acknowledged`, `fleet.trip-started` ...). Retry: 3 kez artan aralıkla, sonra `_error` kuyruğu.
+**MassTransit topolojisi:** Her modülün tüketicileri kendi endpoint'ine (süreç içi kuyruk; Telemetry tarafında RabbitMQ kuyruğu) bağlanır (`rentals.device-command-acknowledged`, `fleet.trip-started` ...). Retry: 3 kez artan aralıkla, sonra `_error` kuyruğu.
 
 Neden MassTransit'in hazır EF outbox'ı değil: bkz. [K4](#19-kararlar-ve-ödünleşimler).
 
@@ -847,7 +853,7 @@ Her adım **tek bir PR** boyutundadır, kendi testleriyle gelir ve "bitti" krite
 
 | Kilometre taşı | Adımlar | Sonuç |
 |---|---|---|
-| **M1 — Temel sürüm** (şu anki hedef) | Faz 0 (0.1–0.6), Faz 1 (1.1–1.4), 2.1, 2.2, 2.3, 2.7, 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 4.6 | Kayıt ol → yakındaki scooter'ları gör → kirala → kilit açılsın → sür → bölge kontrolüyle bitir → ücret kesilsin. Simülatörle uçtan uca çalışır. Zor problemlerden **çift kiralama (9.1)** ve **onaysız kilit açma (9.2)** çözülmüş olur. |
+| **M1 — Temel sürüm** (şu anki hedef) | Faz 0 (0.1–0.7), Faz 1 (1.1–1.4), 2.1, 2.2, 2.3, 2.7, 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 4.6 | Kayıt ol → yakındaki scooter'ları gör → kirala → kilit açılsın → sür → bölge kontrolüyle bitir → ücret kesilsin. Simülatörle uçtan uca çalışır. Zor problemlerden **çift kiralama (9.1)** ve **onaysız kilit açma (9.2)** çözülmüş olur. |
 | **M2 — Sağlamlaştırma** | 2.4, 2.5, 2.6, 2.8, 3.3, 4.5, Faz 5, Faz 6 | Tekrar/sırasız MQTT (9.5), GPS sapması (9.3), bağlantı kopması (9.4), rezervasyon, hız sınırı, bildirimler, gözlemlenebilirlik, GBFS, kaos testleri |
 
 **M1 sonrası duraklama:** M1 tamamlandıktan sonra proje sahibi kodu baştan sona inceleyip anlayana kadar M2'ye başlanmaz. Bu yüzden M1'deki her adım, sonunda "bu adımda ne yapıldı, neden, nereye bakmalı" özetiyle teslim edilir.
@@ -863,6 +869,7 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 | 0.4 | BuildingBlocks: `Entity`, `AggregateRoot`, `Result`, strongly-typed ID, EF konvansiyonları (snake_case, şema başına migration geçmişi) | Birim testleri |
 | 0.5 | Outbox + Inbox + MassTransit/RabbitMQ; deneme eventi ile uçtan uca | Testcontainers entegrasyon testi: event kaybolmuyor, tekrar işlenmiyor |
 | 0.6 | Mimari testler + GitHub Actions CI | CI yeşil; kasıtlı sınır ihlali testi kırıyor |
+| 0.7 | Modüller arası eventleri süreç içi MassTransit transport'una taşı (K3); RabbitMQ yalnızca Telemetry için kalır | 0.5'in Outbox/Inbox testleri yeşil; modül entegrasyon testleri RabbitMQ'suz koşuyor |
 
 ### Faz 1 — Kimlik ve Araç
 | # | Adım | Bitti kriteri |
@@ -895,7 +902,7 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 | # | Adım | Bitti kriteri |
 |---|---|---|
 | 4.1 | Billing: fiyat planları, sahte ödeme sağlayıcısı, provizyon/bırakma, idempotency | Entegrasyon testleri |
-| 4.2 | Rentals: `POST /rentals`, unique indeksler, `Idempotency-Key`, `PaymentPending` → `UnlockPending` | `DoubleRentalRaceTests` |
+| 4.2 | Rentals: `POST /rentals`, başlangıç bölge kontrolü (K15), unique indeksler, `Idempotency-Key`, `PaymentPending` → `UnlockPending` | `DoubleRentalRaceTests`, başlangıç izni yoksa `422` testi |
 | 4.3 | Kilit açma akışı, `UnlockTimeoutSweeper`, xmin concurrency, geç ack telafisi | `UnlockTimeoutTests` |
 | 4.4 | Sürüşü bitirme: bölge kontrolü, kilit komutu, çevrimdışı bitirme | `CommsLostTests` (yolculuk kısmı) |
 | 4.5 | Rezervasyon modu (10 dk tutma) + süre dolumu | Entegrasyon testi |
@@ -923,10 +930,10 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 |---|---|---|---|
 | **K1** | **.NET 10 (LTS)**, .NET 9 değil | .NET 9 bir STS sürümüydü ve desteği 10 Kasım 2026'da sona erdi. .NET 10 LTS (Kasım 2028'e kadar destek). Portfolyoda desteklenmeyen bir runtime kötü sinyal verir. | Yok denecek kadar az; API'ler büyük ölçüde aynı. Onaylandı (25.11.2026). |
 | **K2** | Modüler monolit + ayrı Telemetry servisi | Tutarlılık gerektiren iş mantığı tek süreçte (basit transaction'lar), yük profili farklı olan kısım ayrı | İki deploy birimi |
-| **K3** | Modüller arası eventler de RabbitMQ'dan geçer (in-process bus yok) | Tek mesajlaşma modeli; modül ileride servise ayrılırsa kod değişmez; Telemetry ile aynı altyapı | Birkaç ms gecikme; RabbitMQ testlerde zorunlu |
+| **K3** | Modüller arası eventler süreç içi (in-memory) MassTransit transport'undan geçer; RabbitMQ yalnızca Telemetry ile haberleşmede. Outbox/Inbox yine zorunlu. (Önceki karar "hepsi RabbitMQ" idi; proje sahibi değiştirdi.) | Düşük gecikme; modül testleri RabbitMQ'suz koşar | İki taşıma modeli. Bir modül servise ayrılırsa yayın yolu değişir (MassTransit arayüzü arkasında tutularak azaltılır). Faz 0.5 kodu 0.7'de taşınır |
 | **K4** | Kendi Outbox/Inbox'ımız (modül başına), MassTransit'in EF outbox'ı değil | Her modülün kendi `DbContext`'i ve şeması var; deseni açıkça göstermek portfolyo için değerli ve test edilebilir | Bakımı bize ait (~300 satır) |
 | **K5** | Kiralama orkestrasyonu aggregate + tüketiciler (MassTransit saga değil) | Durum makinesi domain'de, saf birim testiyle test edilir; zaman aşımı DB'de, ek scheduler yok | Saga'nın hazır özelliklerini kendimiz yazıyoruz |
-| **K6** | Çift kiralama: DB kısmi unique indeks, Redis kilidi değil | Atomik, kesin, ek altyapı yok | Hata kodu ayrıştırma (23505) |
+| **K6** | Çift kiralama: kural `Rental` aggregate'inde (domain), atomik zorlama `rentals` şemasındaki kısmi unique indekste (güvenlik ağı); Redis kilidi yok | Kural koddan görünür ve birim testlidir; `Fleet` şemasına dokunmadan atomiklik yalnızca `rentals` tablosunda sağlanabilir | Hata kodu ayrıştırma (23505); kural iki yerde (domain + indeks) |
 | **K7** | MassTransit **8.x**'te sabit | MassTransit v9 ticari lisansa geçti; v8 Apache 2.0. Açık kaynak proje için lisans temiz kalmalı | v8'in güncelleme ömrü sınırlı; mesajlaşma `BuildingBlocks.Infrastructure` arkasında soyutlandığı için ileride Wolverine veya düz RabbitMQ.Client'a geçiş mümkün |
 | **K8** | MediatR, AutoMapper yok | Her ikisi de ticari lisansa geçti; ayrıca minimal API + düz handler sınıfları yeterli | Elle eşleme kodu |
 | **K9** | Telemetri QoS 1 | Backfill güvenilirliği + tekrar problemini bilerek üretmek | Gerçek ölçekte QoS 0 tercih edilirdi (dokümante) |
@@ -935,3 +942,4 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 | **K12** | JWT, simetrik anahtarla (HS256) imzalanır; anahtar `Auth:Jwt:SigningKey` ile gelir, repoda yalnızca geliştirme değeri vardır | Tek bir API var ve token'ı yalnızca o doğruluyor (Telemetry'nin ihtiyacı yok). Asimetrik imza (RS256) ancak token'ı başka servisler doğrulayacaksa gerekir | Anahtarı bilen token üretebilir; ileride başka bir servis doğrulayacaksa RS256'ya geçilir |
 | **K13** | EF migration'ları uygulama açılışında otomatik uygulanır (`ModuleMigrationService`), modül başına kendi şemasında | `docker compose up` ile tek komutla çalışan demo hedefi; ayrı bir migration adımı gerekmez | Birden çok API örneği aynı anda açılırsa yarışabilir; üretimde migration ayrı bir adım olmalı |
 | **K14** | Daha önce değiştirilmiş (rotate edilmiş) bir refresh token tekrar sunulursa kullanıcının **tüm** aktif refresh token'ları iptal edilir | Değiştirilmiş token'ı yalnızca çalınmış bir kopya sunar; gerçek istemci yeni token'ı tutar. `refresh_tokens` tablosunda "aile" sütunu olmadığı için kullanıcı bazında iptal edilir | Başka cihazdaki oturumlar da düşer; tekrar giriş gerekir. Aynı token'ı eşzamanlı gönderen yarışta kaybeden 401 alır |
+| **K15** | Başlangıç bölge kontrolü (`ride_start_allowed`) senkron okumayla yapılır: `Rentals` → `IZonesModuleApi.EvaluateAsync`; izin yoksa kiralama kaydedilmez, `422` döner | Kullanıcı "başladı" görüp sonradan düşmez; okuma arayüzü modül kuralına uyar; telafi gerekmez | Rentals, Fleet ve Zones'a okuma bağımlılığı alır; aracın son konumu `IFleetModuleApi`'den gelir (varsayım, 4.2'de netleşir) |
