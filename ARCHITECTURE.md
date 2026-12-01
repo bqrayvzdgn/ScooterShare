@@ -53,7 +53,7 @@
 | Runtime | **.NET 10 (LTS)** — bkz. [Karar K1](#19-kararlar-ve-ödünleşimler) |
 | Veritabanı | PostgreSQL 17 + PostGIS, EF Core 10 (Npgsql + NetTopologySuite) |
 | Önbellek / yakındaki araçlar | Redis 7 (GEO komutları) |
-| Mesajlaşma | MassTransit **8.x**: modüller arası süreç içi (in-memory) transport, Telemetry ile RabbitMQ — bkz. [K3](#19-kararlar-ve-ödünleşimler) |
+| Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** |
 | Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) |
 | Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) |
 | Gözlemlenebilirlik | OpenTelemetry → .NET Aspire Dashboard (geliştirme) |
@@ -108,7 +108,7 @@ flowchart LR
     Mosquitto <--> Ingest
     Gateway --> Mosquitto
 
-    Monolith <-->|Telemetry ile integration eventler| RabbitMQ[(RabbitMQ)]
+    Monolith <-->|integration events| RabbitMQ[(RabbitMQ)]
     Telemetry <-->|integration events| RabbitMQ
 
     Monolith --> Postgres[(PostgreSQL + PostGIS<br/>modül başına şema)]
@@ -501,7 +501,7 @@ Ayrıca: `ts` sunucu saatinden 30 sn'den fazla ileride olan mesajlar `clock_skew
 
 Metrikler: `telemetry.mqtt.duplicates_total`, `telemetry.mqtt.out_of_order_total`, `telemetry.mqtt.backfilled_total`.
 
-**Bus tarafı:** Outbox "en az bir kez" yayınlar, dolayısıyla modül tüketicileri de tekrar görebilir. Her modülün **Inbox** tablosu `(message_id, consumer)` ile tekrarı engeller (bkz. [13](#13-outbox--inbox)).
+**RabbitMQ tarafı:** Outbox "en az bir kez" yayınlar, dolayısıyla modül tüketicileri de tekrar görebilir. Her modülün **Inbox** tablosu `(message_id, consumer)` ile tekrarı engeller (bkz. [13](#13-outbox--inbox)).
 
 ---
 
@@ -681,9 +681,9 @@ Redis'teki her veri **türetilmiş** veridir ve PostgreSQL'den yeniden kurulabil
 
 ## 13. Outbox / Inbox
 
-**Problem:** "Veritabanına yaz, sonra bus'a yayınla" iki ayrı sistemdir; arada uygulama çökerse event kaybolur (veya tersi sırada, olmamış bir şey için event gider). Modüller arası bus süreç içi olduğu için (K3) çökmede bellekteki mesaj da gider; Outbox bu yüzden yine şarttır.
+**Problem:** "Veritabanına yaz, sonra RabbitMQ'ya yayınla" iki ayrı sistemdir; arada uygulama çökerse event kaybolur (veya tersi sırada, olmamış bir şey için event gider).
 
-**Outbox:** Event, iş verisiyle **aynı transaction'da** modülün `outbox_messages` tablosuna yazılır. Arka planda çalışan `OutboxProcessor<TDbContext>` tabloyu okur (`FOR UPDATE SKIP LOCKED`), MassTransit ile yayınlar (modüller arası süreç içi transport, Telemetry'ye giden mesajlar RabbitMQ) ve `processed_at` işaretler. Sonuç: en az bir kez teslim.
+**Outbox:** Event, iş verisiyle **aynı transaction'da** modülün `outbox_messages` tablosuna yazılır. Arka planda çalışan `OutboxProcessor<TDbContext>` tabloyu okur (`FOR UPDATE SKIP LOCKED`), MassTransit ile RabbitMQ'ya yayınlar ve `processed_at` işaretler. Sonuç: en az bir kez teslim.
 
 ```
 outbox_messages (id PK, type, payload jsonb, occurred_at, trace_parent,
@@ -695,7 +695,7 @@ inbox_messages  (message_id, consumer, processed_at, PRIMARY KEY (message_id, co
 
 **Aggregate'ten outbox'a:** Aggregate'ler domain event biriktirir. `SaveChanges` sırasında bir EF Core interceptor bu eventleri integration event'e çevirip outbox'a ekler. Handler'lar hiçbir zaman doğrudan `IPublishEndpoint.Publish` çağırmaz.
 
-**MassTransit topolojisi:** Her modülün tüketicileri kendi endpoint'ine (süreç içi kuyruk; Telemetry tarafında RabbitMQ kuyruğu) bağlanır (`rentals.device-command-acknowledged`, `fleet.trip-started` ...). Retry: 3 kez artan aralıkla, sonra `_error` kuyruğu.
+**MassTransit topolojisi:** Her modülün tüketicileri kendi kuyruğuna bağlanır (`rentals.device-command-acknowledged`, `fleet.trip-started` ...). Retry: 3 kez artan aralıkla, sonra `_error` kuyruğu.
 
 Neden MassTransit'in hazır EF outbox'ı değil: bkz. [K4](#19-kararlar-ve-ödünleşimler).
 
@@ -853,7 +853,7 @@ Her adım **tek bir PR** boyutundadır, kendi testleriyle gelir ve "bitti" krite
 
 | Kilometre taşı | Adımlar | Sonuç |
 |---|---|---|
-| **M1 — Temel sürüm** (şu anki hedef) | Faz 0 (0.1–0.7), Faz 1 (1.1–1.4), 2.1, 2.2, 2.3, 2.7, 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 4.6 | Kayıt ol → yakındaki scooter'ları gör → kirala → kilit açılsın → sür → bölge kontrolüyle bitir → ücret kesilsin. Simülatörle uçtan uca çalışır. Zor problemlerden **çift kiralama (9.1)** ve **onaysız kilit açma (9.2)** çözülmüş olur. |
+| **M1 — Temel sürüm** (şu anki hedef) | Faz 0 (0.1–0.6), Faz 1 (1.1–1.4), 2.1, 2.2, 2.3, 2.7, 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 4.6 | Kayıt ol → yakındaki scooter'ları gör → kirala → kilit açılsın → sür → bölge kontrolüyle bitir → ücret kesilsin. Simülatörle uçtan uca çalışır. Zor problemlerden **çift kiralama (9.1)** ve **onaysız kilit açma (9.2)** çözülmüş olur. |
 | **M2 — Sağlamlaştırma** | 2.4, 2.5, 2.6, 2.8, 3.3, 4.5, Faz 5, Faz 6 | Tekrar/sırasız MQTT (9.5), GPS sapması (9.3), bağlantı kopması (9.4), rezervasyon, hız sınırı, bildirimler, gözlemlenebilirlik, GBFS, kaos testleri |
 
 **M1 sonrası duraklama:** M1 tamamlandıktan sonra proje sahibi kodu baştan sona inceleyip anlayana kadar M2'ye başlanmaz. Bu yüzden M1'deki her adım, sonunda "bu adımda ne yapıldı, neden, nereye bakmalı" özetiyle teslim edilir.
@@ -869,7 +869,6 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 | 0.4 | BuildingBlocks: `Entity`, `AggregateRoot`, `Result`, strongly-typed ID, EF konvansiyonları (snake_case, şema başına migration geçmişi) | Birim testleri |
 | 0.5 | Outbox + Inbox + MassTransit/RabbitMQ; deneme eventi ile uçtan uca | Testcontainers entegrasyon testi: event kaybolmuyor, tekrar işlenmiyor |
 | 0.6 | Mimari testler + GitHub Actions CI | CI yeşil; kasıtlı sınır ihlali testi kırıyor |
-| 0.7 | Modüller arası eventleri süreç içi MassTransit transport'una taşı (K3); RabbitMQ yalnızca Telemetry için kalır | 0.5'in Outbox/Inbox testleri yeşil; modül entegrasyon testleri RabbitMQ'suz koşuyor |
 
 ### Faz 1 — Kimlik ve Araç
 | # | Adım | Bitti kriteri |
@@ -930,7 +929,7 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 |---|---|---|---|
 | **K1** | **.NET 10 (LTS)**, .NET 9 değil | .NET 9 bir STS sürümüydü ve desteği 10 Kasım 2026'da sona erdi. .NET 10 LTS (Kasım 2028'e kadar destek). Portfolyoda desteklenmeyen bir runtime kötü sinyal verir. | Yok denecek kadar az; API'ler büyük ölçüde aynı. Onaylandı (25.11.2026). |
 | **K2** | Modüler monolit + ayrı Telemetry servisi | Tutarlılık gerektiren iş mantığı tek süreçte (basit transaction'lar), yük profili farklı olan kısım ayrı | İki deploy birimi |
-| **K3** | Modüller arası eventler süreç içi (in-memory) MassTransit transport'undan geçer; RabbitMQ yalnızca Telemetry ile haberleşmede. Outbox/Inbox yine zorunlu. (Önceki karar "hepsi RabbitMQ" idi; proje sahibi değiştirdi.) | Düşük gecikme; modül testleri RabbitMQ'suz koşar | İki taşıma modeli. Bir modül servise ayrılırsa yayın yolu değişir (MassTransit arayüzü arkasında tutularak azaltılır). Faz 0.5 kodu 0.7'de taşınır |
+| **K3** | Modüller arası eventler de RabbitMQ'dan geçer (in-process bus yok) | Tek mesajlaşma modeli; modül ileride servise ayrılırsa kod değişmez; Telemetry ile aynı altyapı. Süreç içi (in-memory) transport 01.12.2026'da değerlendirildi ve geri alındı: bellek kuyruğu çökmede mesajı kaybeder, Outbox satırı ise "gönderildi" işaretlenmiş olur, yani "event kaybolmuyor" garantisi bozulur | Birkaç ms gecikme; RabbitMQ testlerde zorunlu |
 | **K4** | Kendi Outbox/Inbox'ımız (modül başına), MassTransit'in EF outbox'ı değil | Her modülün kendi `DbContext`'i ve şeması var; deseni açıkça göstermek portfolyo için değerli ve test edilebilir | Bakımı bize ait (~300 satır) |
 | **K5** | Kiralama orkestrasyonu aggregate + tüketiciler (MassTransit saga değil) | Durum makinesi domain'de, saf birim testiyle test edilir; zaman aşımı DB'de, ek scheduler yok | Saga'nın hazır özelliklerini kendimiz yazıyoruz |
 | **K6** | Çift kiralama: kural `Rental` aggregate'inde (domain), atomik zorlama `rentals` şemasındaki kısmi unique indekste (güvenlik ağı); Redis kilidi yok | Kural koddan görünür ve birim testlidir; `Fleet` şemasına dokunmadan atomiklik yalnızca `rentals` tablosunda sağlanabilir | Hata kodu ayrıştırma (23505); kural iki yerde (domain + indeks) |
