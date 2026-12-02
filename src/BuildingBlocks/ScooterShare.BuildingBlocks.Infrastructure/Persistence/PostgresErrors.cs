@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace ScooterShare.Modules.Identity.Infrastructure;
+namespace ScooterShare.BuildingBlocks.Infrastructure.Persistence;
 
-internal static class PostgresErrors
+public static class PostgresErrors
 {
     /// <summary>
     /// True when PostgreSQL rejected the write because a unique index would have been violated (error 23505).

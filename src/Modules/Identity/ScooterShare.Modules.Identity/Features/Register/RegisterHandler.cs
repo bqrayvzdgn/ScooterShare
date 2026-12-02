@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ScooterShare.BuildingBlocks.Domain;
+using ScooterShare.BuildingBlocks.Infrastructure.Persistence;
 using ScooterShare.Modules.Identity.Domain;
 using ScooterShare.Modules.Identity.Features.Shared;
 using ScooterShare.Modules.Identity.Infrastructure;

@@ -525,6 +525,7 @@ vehicles                (id PK, code UNIQUE, vehicle_type_id, vehicle_state, las
                          registered_at, xmin [concurrency])
 vehicle_state_history   (id PK, vehicle_id, from_state, to_state, event_type, occurred_at, source, correlation_id)
 ```
+1.2'de sadece kayıt kolonları oluşturulur (`vehicles`: id, code, vehicle_type_id, vehicle_state, registered_at, xmin). Kalanlar 1.3 (durum makinesi) ve 1.4 (konum) adımlarında ileri yönlü migration ile eklenir.
 
 ### `zones`
 ```
@@ -942,3 +943,4 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 | **K13** | EF migration'ları uygulama açılışında otomatik uygulanır (`ModuleMigrationService`), modül başına kendi şemasında | `docker compose up` ile tek komutla çalışan demo hedefi; ayrı bir migration adımı gerekmez | Birden çok API örneği aynı anda açılırsa yarışabilir; üretimde migration ayrı bir adım olmalı |
 | **K14** | Daha önce değiştirilmiş (rotate edilmiş) bir refresh token tekrar sunulursa kullanıcının **tüm** aktif refresh token'ları iptal edilir | Değiştirilmiş token'ı yalnızca çalınmış bir kopya sunar; gerçek istemci yeni token'ı tutar. `refresh_tokens` tablosunda "aile" sütunu olmadığı için kullanıcı bazında iptal edilir | Başka cihazdaki oturumlar da düşer; tekrar giriş gerekir. Aynı token'ı eşzamanlı gönderen yarışta kaybeden 401 alır |
 | **K15** | Başlangıç bölge kontrolü (`ride_start_allowed`) senkron okumayla yapılır: `Rentals` → `IZonesModuleApi.EvaluateAsync`; izin yoksa kiralama kaydedilmez, `422` döner | Kullanıcı "başladı" görüp sonradan düşmez; okuma arayüzü modül kuralına uyar; telafi gerekmez | Rentals, Fleet ve Zones'a okuma bağımlılığı alır; aracın son konumu `IFleetModuleApi`'den gelir (varsayım, 4.2'de netleşir) |
+| **K16** | Araç kaydı (1.2) yalnızca seed ile: `Fleet:Seed:Enabled` sadece Development'ta açık; HTTP "araç ekle" endpoint'i yok | Identity'de rol/yetki modeli yok; endpoint açılırsa her müşteri araç kaydedebilir. Seed de `Vehicle.Register` üzerinden gider, `VehicleRegistered` gerçek kayıtla aynı yoldan yayınlanır | Production'da araç eklemenin yolu yok; operatör API'si rol/yetki modeliyle birlikte eklenecek (proje sahibiyle kararlaştırıldı, 01.12.2026) |

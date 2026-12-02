@@ -11,10 +11,16 @@
     <Project Path="src/Modules/Identity/ScooterShare.Modules.Identity.Contracts/ScooterShare.Modules.Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/ScooterShare.Modules.Identity/ScooterShare.Modules.Identity.csproj" />
   </Folder>
+  <Folder Name="/Modules/Fleet/">
+    <Project Path="src/Modules/Fleet/ScooterShare.Modules.Fleet.Contracts/ScooterShare.Modules.Fleet.Contracts.csproj" />
+    <Project Path="src/Modules/Fleet/ScooterShare.Modules.Fleet/ScooterShare.Modules.Fleet.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ScooterShare.ArchitectureTests/ScooterShare.ArchitectureTests.csproj" />
     <Project Path="tests/ScooterShare.BuildingBlocks.IntegrationTests/ScooterShare.BuildingBlocks.IntegrationTests.csproj" />
     <Project Path="tests/ScooterShare.BuildingBlocks.Tests/ScooterShare.BuildingBlocks.Tests.csproj" />
+    <Project Path="tests/ScooterShare.Modules.Fleet.IntegrationTests/ScooterShare.Modules.Fleet.IntegrationTests.csproj" />
+    <Project Path="tests/ScooterShare.Modules.Fleet.Tests/ScooterShare.Modules.Fleet.Tests.csproj" />
     <Project Path="tests/ScooterShare.Modules.Identity.IntegrationTests/ScooterShare.Modules.Identity.IntegrationTests.csproj" />
     <Project Path="tests/ScooterShare.Modules.Identity.Tests/ScooterShare.Modules.Identity.Tests.csproj" />
     <Project Path="tests/ScooterShare.TestInfrastructure/ScooterShare.TestInfrastructure.csproj" />
