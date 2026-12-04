@@ -50,7 +50,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests` | Kısmen |
 | **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
 | **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `AuthorizationTests` | Kısmen |
-| **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri | 0.3, 2.3, 3.1, 3.2, 5.2, 6.4 | `docs/performance.md`, k6 betikleri, Aspire ekran görüntüleri | Kısmen |
+| **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
 | **Mimari** — DDD | Modül = bounded context; aggregate, değer nesnesi, strongly-typed ID, domain event, durum makinesi aggregate içinde; `Result` ile iş kuralı | 0.4, 1.2, 1.3, 4.2–4.4 | `Vehicle`, `Rental`, `VehicleStateMachineTests` | Kısmen |
 | **Altyapı** — Docker, CI/CD, Terraform, Kubernetes | Docker Compose ile yerel ortam; GitHub Actions CI; üretim imajları + imaj taraması; Helm chart; Terraform ile küme ve altyapı; CI'dan Kubernetes'e otomatik dağıtım | 0.2, 0.6, Faz 7 | `deploy/`, `.github/workflows/`, `infra/terraform/`, `deploy/helm/` | Kısmen |
 
@@ -62,20 +62,33 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 
 ### Teknoloji yığını
 
-| Alan | Seçim |
-|---|---|
-| Runtime | **.NET 10 (LTS)** — bkz. [Karar K1](#19-kararlar-ve-ödünleşimler) |
-| Veritabanı | PostgreSQL 17 + PostGIS, EF Core 10 (Npgsql + NetTopologySuite) |
-| Önbellek / yakındaki araçlar | Redis 7 (GEO komutları) |
-| Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** |
-| Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) |
-| Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) |
-| Gözlemlenebilirlik | OpenTelemetry → .NET Aspire Dashboard (geliştirme) |
-| Test | xUnit, Testcontainers, NetArchTest |
-| Yük testi | k6 |
-| Ortam | Docker Compose (geliştirme) |
-| CI/CD | GitHub Actions; imajlar GitHub Container Registry'de |
-| Dağıtım | Kubernetes (yerelde kind) + Helm; altyapı Terraform ile — bkz. [Karar K18](#19-kararlar-ve-ödünleşimler) |
+"Durum" sütunu: **Kullanımda** = kodda ve testlerde var; **Planlı (adım)** = yol haritasında, o adımda gelecek. Bir adım birleşince ilgili satır aynı PR'da güncellenir.
+
+| Alan | Seçim | Durum |
+|---|---|---|
+| Runtime | **.NET 10 (LTS)** — bkz. [Karar K1](#19-kararlar-ve-ödünleşimler) | Kullanımda |
+| HTTP API | ASP.NET Core Minimal API, OpenAPI + Swagger UI, RFC 9457 `ProblemDetails` | Kullanımda |
+| Kimlik doğrulama | JWT Bearer (HS256, K12) + refresh token rotasyonu (K14) | Kullanımda |
+| Yetkilendirme | Rol/policy tabanlı yetki (`rider`/`operator`), ASP.NET Core rate limiting | Planlı (5.3) |
+| Veritabanı | PostgreSQL 17, EF Core 10 (Npgsql), EFCore.NamingConventions (`snake_case`) | Kullanımda |
+| Coğrafi veri | PostGIS + NetTopologySuite | PostGIS imajı kullanımda; sorgular planlı (3.1, 3.2) |
+| Önbellek / yakındaki araçlar | Redis 7 (GEO komutları) | Bağlantı + health check kullanımda; GEO planlı (1.4) |
+| Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** | Kullanımda |
+| Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) | Kullanımda |
+| Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) | Mosquitto kullanımda; MQTTnet planlı (2.1–2.3, 2.7) |
+| Sektör standartları | MDS 2.0 (araç durumları), GBFS v3 (bölgeler, `vehicle_status`) | MDS planlı (1.3); GBFS planlı (3.1, 6.1) |
+| E-posta (geliştirme) | Mailpit | Konteyner kullanımda; gönderim planlı (5.1) |
+| Gözlemlenebilirlik | OpenTelemetry (trace, metrik, log) → .NET Aspire Dashboard (geliştirme) | Kullanımda; MQTT üzerinden trace planlı (5.2) |
+| İzleme (küme) | OTel Collector, Prometheus, Grafana, Loki, Tempo; alarm kuralları — bkz. [Karar K19](#19-kararlar-ve-ödünleşimler) | Planlı (7.6) |
+| Test | xUnit v3, Shouldly, Testcontainers, Respawn, NetArchTest, `FakeTimeProvider` | Kullanımda |
+| Test kapsamı | coverlet + ReportGenerator | Planlı (6.5) |
+| Yük testi | k6 | Planlı (6.4) |
+| Ortam | Docker Compose (geliştirme) | Kullanımda |
+| CI | GitHub Actions, Dependabot | Kullanımda |
+| İmaj ve güvenlik taraması | GitHub Container Registry, Trivy | Planlı (7.1) |
+| Dağıtım | Kubernetes (yerelde kind) + Helm — bkz. [Karar K18](#19-kararlar-ve-ödünleşimler) | Planlı (7.2, 7.5) |
+| Altyapı kodu (IaC) | Terraform | Planlı (7.3) |
+| CD | GitHub Actions → kind kümesine otomatik dağıtım | Planlı (7.4) |
 
 ---
 
@@ -873,7 +886,7 @@ Her adım **tek bir PR** boyutundadır, kendi testleriyle gelir ve "bitti" krite
 |---|---|---|
 | **M1 — Temel sürüm** (şu anki hedef) | Faz 0 (0.1–0.6), Faz 1 (1.1–1.4), 2.1, 2.2, 2.3, 2.7, 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 4.6 | Kayıt ol → yakındaki scooter'ları gör → kirala → kilit açılsın → sür → bölge kontrolüyle bitir → ücret kesilsin. Simülatörle uçtan uca çalışır. Zor problemlerden **çift kiralama (9.1)** ve **onaysız kilit açma (9.2)** çözülmüş olur. |
 | **M2 — Sağlamlaştırma** | 2.4, 2.5, 2.6, 2.8, 3.3, 4.5, Faz 5, Faz 6 | Tekrar/sırasız MQTT (9.5), GPS sapması (9.3), bağlantı kopması (9.4), rezervasyon, hız sınırı, bildirimler, gözlemlenebilirlik, rol tabanlı yetki, GBFS, kaos testleri, yük testi ve performans raporu, test kapsamı |
-| **M3 — Dağıtım** | Faz 7 | Terraform tek komutla Kubernetes kümesini ve altyapıyı kurar; uygulama Helm ile dağıtılır; CI her birleşmede imajı üretir, tarar ve kümeye dağıtıp duman testini çalıştırır; çok replikada yarış/Outbox garantileri yük altında kanıtlanır |
+| **M3 — Dağıtım** | Faz 7 | Terraform tek komutla Kubernetes kümesini ve altyapıyı kurar; uygulama Helm ile dağıtılır; CI her birleşmede imajı üretir, tarar ve kümeye dağıtıp duman testini çalıştırır; çok replikada yarış/Outbox garantileri yük altında kanıtlanır; sistem Grafana dashboard'ları ve alarmlarla izlenir |
 
 **M1 sonrası duraklama:** M1 tamamlandıktan sonra proje sahibi kodu baştan sona inceleyip anlayana kadar M2'ye başlanmaz. Bu yüzden M1'deki her adım, sonunda "bu adımda ne yapıldı, neden, nereye bakmalı" özetiyle teslim edilir.
 
@@ -953,6 +966,7 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | 7.3 | Terraform: kind kümesi, namespace'ler, altyapı Helm release'leri (PostgreSQL+PostGIS, Redis, RabbitMQ, Mosquitto), uygulama release'i; state yerelde | Boş makinede `terraform apply` → duman testi yeşil; `terraform destroy` temiz siler |
 | 7.4 | CD: GitHub Actions'ta kind kümesi + `terraform apply` + uçtan uca duman testi; `main`'e birleşmede otomatik | Her birleşmede pipeline kümeyi kurar, dağıtır, test eder, yıkar |
 | 7.5 | Ölçekleme: API 3 replika + HPA; k6 senaryosu çok replikada çalışır | Yük altında çift kiralama = 0, kaybolan event = 0, iki kez işlenen event = 0 (testle doğrulanır) |
+| 7.6 | İzleme: kümede OTel Collector → Prometheus (metrik), Loki (log), Tempo (trace), Grafana; projeye özel 3 dashboard (kiralama akışı, Outbox/Inbox, MQTT alımı) ve 3 alarm kuralı (ör. Outbox birikmesi, unlock zaman aşımı oranı, MQTT mesaj düşüşü); dashboard ve alarmlar repoda kod olarak (K19) | k6 yükü sırasında en az bir alarm gerçekten tetiklenir; bir isteğin trace'i Grafana'da log ve metrikle birlikte bulunur; dashboard ekran görüntüleri README'de |
 
 ---
 
@@ -977,3 +991,4 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K15** | Başlangıç bölge kontrolü (`ride_start_allowed`) senkron okumayla yapılır: `Rentals` → `IZonesModuleApi.EvaluateAsync`; izin yoksa kiralama kaydedilmez, `422` döner | Kullanıcı "başladı" görüp sonradan düşmez; okuma arayüzü modül kuralına uyar; telafi gerekmez | Rentals, Fleet ve Zones'a okuma bağımlılığı alır; aracın son konumu `IFleetModuleApi`'den gelir (varsayım, 4.2'de netleşir) |
 | **K16** | Araç kaydı (1.2) yalnızca seed ile: `Fleet:Seed:Enabled` sadece Development'ta açık; HTTP "araç ekle" endpoint'i yok | Identity'de rol/yetki modeli yok; endpoint açılırsa her müşteri araç kaydedebilir. Seed de `Vehicle.Register` üzerinden gider, `VehicleRegistered` gerçek kayıtla aynı yoldan yayınlanır | Production'da araç eklemenin yolu yok; operatör API'si rol/yetki modeliyle birlikte eklenecek (proje sahibiyle kararlaştırıldı, 01.12.2026) |
 | **K18** | Proje, proje sahibinin yetkinlik hedeflerini (§1 tablosu) kapatacak şekilde genişletildi: zorunlu yük testi ve performans raporu (6.4), test kapsamı (6.5), rol tabanlı yetki (5.3) ve yeni **M3 — Dağıtım** (Faz 7: Helm, Terraform, CD). Kubernetes hedefi yerel **kind** kümesi | Her alanın çalışan kod + testle gösterilmesi, sadece adının geçmesinden daha değerli. kind ücretsizdir, CI'da da çalışır ve aynı Helm chart/Terraform kodu bulut kümesine taşınabilir. M1 kapsamı ve sırası değişmedi | Yol haritası 6 adım uzar (M3); gerçek bulut ortamı (yönetilen veritabanı, ingress, DNS) gösterilmez — istenirse ayrı bir Terraform ortamı olarak eklenir (proje sahibinin isteğiyle, 04.12.2026) |
+| **K19** | Kümede kalıcı izleme (7.6): uygulamalar OTLP ile **OTel Collector**'a yollar; Collector metrikleri Prometheus'a, logları Loki'ye, trace'leri Tempo'ya dağıtır; Grafana hepsini tek yerde gösterir. Dashboard'lar ve alarm kuralları repoda dosya olarak durur (`deploy/observability/`). Aspire Dashboard sadece geliştirmede kalır | Aspire veriyi bellekte tutar, alarm ve kalıcılık yoktur. Uygulama kodu değişmez: sadece OTLP adresi Collector'a çevrilir, arka uç değiştirilebilir kalır. Bu dörtlü sektörde yaygın standarttır | Kümede 5 ek bileşen (bellek tüketimi). Grafana, Loki ve Tempo **AGPLv3** lisanslıdır: repoya kopyalanmaz, kod olarak bağımlılık değildir; değiştirilmeden ayrı konteyner olarak çalıştırılır, bu yüzden repo MIT kalır. Prometheus ve OTel Collector Apache 2.0 (proje sahibinin isteğiyle, 04.12.2026) |

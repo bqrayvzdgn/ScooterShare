@@ -9,8 +9,14 @@ MQTT `Telemetry` service and a scooter `Simulator`.
 
 ## Stack
 
-PostgreSQL 17 + PostGIS · Redis 7 · RabbitMQ + MassTransit 8 · Mosquitto (MQTT 5) + MQTTnet ·
-OpenTelemetry → Aspire Dashboard · xUnit + Testcontainers.
+**In use:** .NET 10 · ASP.NET Core Minimal API · JWT + refresh tokens · PostgreSQL 17 + EF Core 10 ·
+RabbitMQ + MassTransit 8 · hand-written Outbox/Inbox · OpenTelemetry → Aspire Dashboard ·
+xUnit + Shouldly + Testcontainers + Respawn + NetArchTest · Docker Compose · GitHub Actions.
+
+**Planned:** PostGIS + NetTopologySuite queries · Redis GEO · MQTT 5 (Mosquitto + MQTTnet) · GBFS v3 ·
+role-based authorization + rate limiting · k6 load tests · test coverage · Kubernetes (kind) + Helm ·
+Terraform · Trivy image scanning · continuous deployment ·
+in-cluster monitoring (OTel Collector, Prometheus, Grafana, Loki, Tempo) with dashboards and alerts.
 
 ## What this project demonstrates
 
@@ -22,7 +28,7 @@ Full table (in Turkish): [ARCHITECTURE.md §1](ARCHITECTURE.md#yetkinlik-hedefle
 | Testing | xUnit unit tests, integration tests against real containers (Testcontainers + Respawn), architecture tests, coverage in CI | In progress |
 | Messaging | Hand-written Outbox/Inbox, idempotent consumers, `Idempotency-Key`, race conditions proven by tests | In progress |
 | Security | JWT + refresh token rotation with reuse detection, role-based authorization, rate limiting | In progress |
-| Database & observability | PostGIS geofencing, partitioned telemetry, query analysis, OpenTelemetry tracing across HTTP → RabbitMQ → MQTT, k6 load tests | In progress |
+| Database & observability | PostGIS geofencing, partitioned telemetry, query analysis, OpenTelemetry tracing across HTTP → RabbitMQ → MQTT, k6 load tests, Grafana dashboards and alerts | In progress |
 | Architecture | Domain-Driven Design: modules as bounded contexts, aggregates, domain events, state machines | In progress |
 | Infrastructure | Docker Compose, GitHub Actions CI/CD, Helm, Terraform, Kubernetes (kind) | Planned (milestone M3) |
 
