@@ -42,6 +42,7 @@ public static class FleetModule
         services.AddHostedService<FleetSeedService>();
         services.AddModuleDbContext<FleetDbContext>(postgres);
         services.AddDomainEventMapper<VehicleRegisteredMapper>();
+        services.AddDomainEventMapper<VehicleStateChangedMapper>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<FleetSeeder>();

@@ -76,7 +76,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** | Kullanımda |
 | Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) | Kullanımda |
 | Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) | Mosquitto kullanımda; MQTTnet planlı (2.1–2.3, 2.7) |
-| Sektör standartları | MDS 2.0 (araç durumları), GBFS v3 (bölgeler, `vehicle_status`) | MDS planlı (1.3); GBFS planlı (3.1, 6.1) |
+| Sektör standartları | MDS 2.0 (araç durumları), GBFS v3 (bölgeler, `vehicle_status`) | MDS kullanımda (1.3); GBFS planlı (3.1, 6.1) |
 | E-posta (geliştirme) | Mailpit | Konteyner kullanımda; gönderim planlı (5.1) |
 | Gözlemlenebilirlik | OpenTelemetry (trace, metrik, log) → .NET Aspire Dashboard (geliştirme) | Kullanımda; MQTT üzerinden trace planlı (5.2) |
 | İzleme (küme) | OTel Collector, Prometheus, Grafana, Loki, Tempo; alarm kuralları — bkz. [Karar K19](#19-kararlar-ve-ödünleşimler) | Planlı (7.6) |
@@ -211,7 +211,7 @@ stateDiagram-v2
     reserved --> available: reservation_cancel
     reserved --> on_trip: trip_start
     on_trip --> available: trip_end
-    available --> non_operational: battery_low / maintenance
+    available --> non_operational: battery_low / maintenance / off_hours
     non_operational --> available: battery_charged / on_hours
     available --> removed: maintenance_pick_up / rebalance_pick_up
     non_operational --> removed: maintenance_pick_up
@@ -220,6 +220,7 @@ stateDiagram-v2
     non_operational --> non_contactable: comms_lost
     non_contactable --> available: comms_restored (önceki durum)
     non_contactable --> non_operational: comms_restored (önceki durum)
+    non_contactable --> reserved: comms_restored (önceki durum)
 ```
 
 **Önemli kural:** `on_trip` iken bağlantı koparsa araç `on_trip`'te **kalır** (yolculuk iptal edilmez), sadece `is_contactable=false` işaretlenir. MDS'de de yolculuk sırasında iletişim kaybı yolculuğu bitirmez. Ayrıntı: [9.4](#94-bağlantısı-kopan-scooter).
@@ -229,6 +230,8 @@ Bu nedenle `Fleet`'te iki alan tutulur:
 - `is_contactable` + `last_seen_at` — iletişim durumu (yolculuk sırasında da güncellenir)
 
 `non_contactable` durumuna geçerken bir önceki durum `state_before_comms_lost` alanında saklanır ki `comms_restored` doğru duruma dönebilsin.
+
+Geçiş tablosu kodda `Fleet/Domain/VehicleStateMachine.cs` içindedir; diyagramla satır satır aynıdır. Tabloda olmayan her (durum, olay) çifti `fleet.invalid_state_transition` (409) ile reddedilir ve hiçbir şeyi değiştirmez. `unknown` MDS'nin değil bizim durumumuzdur (cihaz henüz bildirim yapmadı). MDS'deki `missing`/`elsewhere` durumları ve `unspecified` olayı kapsam dışıdır (bkz. [K17](#19-kararlar-ve-ödünleşimler)).
 
 ---
 
@@ -555,7 +558,7 @@ vehicles                (id PK, code UNIQUE, vehicle_type_id, vehicle_state, las
                          registered_at, xmin [concurrency])
 vehicle_state_history   (id PK, vehicle_id, from_state, to_state, event_type, occurred_at, source, correlation_id)
 ```
-1.2'de sadece kayıt kolonları oluşturulur (`vehicles`: id, code, vehicle_type_id, vehicle_state, registered_at, xmin). Kalanlar 1.3 (durum makinesi) ve 1.4 (konum) adımlarında ileri yönlü migration ile eklenir.
+1.2 kayıt kolonlarını (id, code, vehicle_type_id, vehicle_state, registered_at, xmin), 1.3 durum makinesi kolonlarını (last_event_type, state_before_comms_lost, is_contactable, last_seen_at) ve `vehicle_state_history` tablosunu oluşturur. Kalanlar (battery_pct, last_location, current_rental_id) 1.4 ve sonraki adımlarda ileri yönlü migration ile eklenir.
 
 ### `zones`
 ```
@@ -990,5 +993,6 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K14** | Daha önce değiştirilmiş (rotate edilmiş) bir refresh token tekrar sunulursa kullanıcının **tüm** aktif refresh token'ları iptal edilir | Değiştirilmiş token'ı yalnızca çalınmış bir kopya sunar; gerçek istemci yeni token'ı tutar. `refresh_tokens` tablosunda "aile" sütunu olmadığı için kullanıcı bazında iptal edilir | Başka cihazdaki oturumlar da düşer; tekrar giriş gerekir. Aynı token'ı eşzamanlı gönderen yarışta kaybeden 401 alır |
 | **K15** | Başlangıç bölge kontrolü (`ride_start_allowed`) senkron okumayla yapılır: `Rentals` → `IZonesModuleApi.EvaluateAsync`; izin yoksa kiralama kaydedilmez, `422` döner | Kullanıcı "başladı" görüp sonradan düşmez; okuma arayüzü modül kuralına uyar; telafi gerekmez | Rentals, Fleet ve Zones'a okuma bağımlılığı alır; aracın son konumu `IFleetModuleApi`'den gelir (varsayım, 4.2'de netleşir) |
 | **K16** | Araç kaydı (1.2) yalnızca seed ile: `Fleet:Seed:Enabled` sadece Development'ta açık; HTTP "araç ekle" endpoint'i yok | Identity'de rol/yetki modeli yok; endpoint açılırsa her müşteri araç kaydedebilir. Seed de `Vehicle.Register` üzerinden gider, `VehicleRegistered` gerçek kayıtla aynı yoldan yayınlanır | Production'da araç eklemenin yolu yok; operatör API'si rol/yetki modeliyle birlikte eklenecek (proje sahibiyle kararlaştırıldı, 01.12.2026) |
+| **K17** | MDS durum makinesi §5 diyagramına sadık; MDS 2.0'dan iki geçiş eklendi (`available → non_operational: off_hours`, `non_contactable → reserved: comms_restored`). `on_trip` iken `comms_lost` durumu **değiştirmez**, sadece `is_contactable=false` (MDS buna `non_contactable`'a geçişle izin verir). `missing`, `elsewhere` ve `unspecified` kullanılmaz | Eklenen iki geçiş diyagramdaki boşlukları kapatır (`on_hours` dönüşü vardı ama gidişi yoktu; rezerve araç bağlantı kopunca rezervasyonunu kaybediyordu). `on_trip`'te kalmak yolculuğu ve ücretlendirmeyi kesintisiz tutar (§9.4) | MDS `/events` raporunda yolculuk sırasındaki iletişim kaybı ayrı bir durum geçişi olarak görünmez. İki geçiş MDS micromobility geçiş tablosunda doğrulandı (proje sahibiyle kararlaştırıldı, 04.12.2026) |
 | **K18** | Proje, proje sahibinin yetkinlik hedeflerini (§1 tablosu) kapatacak şekilde genişletildi: zorunlu yük testi ve performans raporu (6.4), test kapsamı (6.5), rol tabanlı yetki (5.3) ve yeni **M3 — Dağıtım** (Faz 7: Helm, Terraform, CD). Kubernetes hedefi yerel **kind** kümesi | Her alanın çalışan kod + testle gösterilmesi, sadece adının geçmesinden daha değerli. kind ücretsizdir, CI'da da çalışır ve aynı Helm chart/Terraform kodu bulut kümesine taşınabilir. M1 kapsamı ve sırası değişmedi | Yol haritası 6 adım uzar (M3); gerçek bulut ortamı (yönetilen veritabanı, ingress, DNS) gösterilmez — istenirse ayrı bir Terraform ortamı olarak eklenir (proje sahibinin isteğiyle, 04.12.2026) |
 | **K19** | Kümede kalıcı izleme (7.6): uygulamalar OTLP ile **OTel Collector**'a yollar; Collector metrikleri Prometheus'a, logları Loki'ye, trace'leri Tempo'ya dağıtır; Grafana hepsini tek yerde gösterir. Dashboard'lar ve alarm kuralları repoda dosya olarak durur (`deploy/observability/`). Aspire Dashboard sadece geliştirmede kalır | Aspire veriyi bellekte tutar, alarm ve kalıcılık yoktur. Uygulama kodu değişmez: sadece OTLP adresi Collector'a çevrilir, arka uç değiştirilebilir kalır. Bu dörtlü sektörde yaygın standarttır | Kümede 5 ek bileşen (bellek tüketimi). Grafana, Loki ve Tempo **AGPLv3** lisanslıdır: repoya kopyalanmaz, kod olarak bağımlılık değildir; değiştirilmeden ayrı konteyner olarak çalıştırılır, bu yüzden repo MIT kalır. Prometheus ve OTel Collector Apache 2.0 (proje sahibinin isteğiyle, 04.12.2026) |

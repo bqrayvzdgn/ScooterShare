@@ -14,6 +14,9 @@ internal static class FleetErrors
     public static readonly Error InvalidVehicleTypeCode = Error.Validation(
         "fleet.invalid_vehicle_type_code", $"The vehicle type code must be 1-{VehicleType.MaxCodeLength} characters of a-z, 0-9, '_' and '-'.");
 
+    public static readonly Error InvalidStateTransition = Error.Conflict(
+        "fleet.invalid_state_transition", "The event is not allowed in the vehicle's current MDS state.");
+
     public static readonly Error InvalidMaxRange = Error.Validation(
         "fleet.invalid_max_range", "The maximum range must be a positive number of metres.");
 }

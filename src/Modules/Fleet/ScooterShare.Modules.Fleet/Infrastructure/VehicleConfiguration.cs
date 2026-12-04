@@ -6,8 +6,8 @@ using ScooterShare.Modules.Fleet.Domain;
 namespace ScooterShare.Modules.Fleet.Infrastructure;
 
 /// <remarks>
-/// Step 1.2 creates only the registration columns. The state machine (1.3) and the location (1.4) add the rest
-/// of ARCHITECTURE.md §10's <c>vehicles</c> columns with forward-only migrations.
+/// Registration (1.2) and the state machine (1.3) columns. The location step (1.4) adds the rest of
+/// ARCHITECTURE.md §10's <c>vehicles</c> columns with a forward-only migration.
 /// </remarks>
 internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
 {
@@ -31,6 +31,19 @@ internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
             .HasColumnName("vehicle_state")
             .HasConversion<SnakeCaseEnumConverter<VehicleState>>()
             .IsRequired();
+
+        builder.Property(v => v.LastEventType).HasConversion<SnakeCaseEnumConverter<VehicleEventType>>();
+        builder.Property(v => v.StateBeforeCommsLost).HasConversion<SnakeCaseEnumConverter<VehicleState>>();
+        builder.Property(v => v.IsContactable);
+        builder.Property(v => v.LastSeenAt);
+
+        // The history is part of the aggregate so a transition and its history row are saved together, but it is
+        // never loaded: the vehicle only appends to it. A same-schema foreign key keeps orphan rows impossible.
+        builder.HasMany(v => v.StateHistory)
+            .WithOne()
+            .HasForeignKey(t => t.VehicleId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Navigation(v => v.StateHistory).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // xmin: PostgreSQL's hidden row version. The state machine (1.3) updates vehicles from several consumers,
         // and this makes a lost update impossible: EF adds "WHERE xmin = <value I read>" to every UPDATE.
