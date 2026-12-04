@@ -101,6 +101,18 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("code");
 
+                    b.Property<bool>("IsContactable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_contactable");
+
+                    b.Property<string>("LastEventType")
+                        .HasColumnType("text")
+                        .HasColumnName("last_event_type");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
                     b.Property<DateTimeOffset>("RegisteredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("registered_at");
@@ -109,6 +121,10 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("vehicle_state");
+
+                    b.Property<string>("StateBeforeCommsLost")
+                        .HasColumnType("text")
+                        .HasColumnName("state_before_comms_lost");
 
                     b.Property<Guid>("VehicleTypeId")
                         .HasColumnType("uuid")
@@ -131,6 +147,54 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                         .HasDatabaseName("ix_vehicles_vehicle_type_id");
 
                     b.ToTable("vehicles", "fleet");
+                });
+
+            modelBuilder.Entity("ScooterShare.Modules.Fleet.Domain.VehicleStateTransition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CorrelationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("event_type");
+
+                    b.Property<string>("FromState")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("from_state");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("ToState")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("to_state");
+
+                    b.Property<Guid>("VehicleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vehicle_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vehicle_state_history");
+
+                    b.HasIndex("VehicleId", "OccurredAt")
+                        .HasDatabaseName("ix_vehicle_state_history_vehicle_id_occurred_at");
+
+                    b.ToTable("vehicle_state_history", "fleet");
                 });
 
             modelBuilder.Entity("ScooterShare.Modules.Fleet.Domain.VehicleType", b =>
@@ -177,6 +241,21 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_vehicles_vehicle_types_vehicle_type_id");
+                });
+
+            modelBuilder.Entity("ScooterShare.Modules.Fleet.Domain.VehicleStateTransition", b =>
+                {
+                    b.HasOne("ScooterShare.Modules.Fleet.Domain.Vehicle", null)
+                        .WithMany("StateHistory")
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vehicle_state_history_vehicles_vehicle_id");
+                });
+
+            modelBuilder.Entity("ScooterShare.Modules.Fleet.Domain.Vehicle", b =>
+                {
+                    b.Navigation("StateHistory");
                 });
 #pragma warning restore 612, 618
         }

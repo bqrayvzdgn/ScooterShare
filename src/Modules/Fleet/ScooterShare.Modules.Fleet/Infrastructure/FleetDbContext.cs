@@ -18,5 +18,6 @@ internal sealed class FleetDbContext(DbContextOptions<FleetDbContext> options) :
 
         modelBuilder.ApplyConfiguration(new VehicleTypeConfiguration());
         modelBuilder.ApplyConfiguration(new VehicleConfiguration());
+        modelBuilder.ApplyConfiguration(new VehicleStateTransitionConfiguration());
     }
 }
