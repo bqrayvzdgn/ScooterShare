@@ -39,6 +39,20 @@
 - Gerçek dünyadaki zor dağıtık sistem problemlerini (yarış durumları, kayıp/tekrar eden/sırasız mesajlar, bağlantı kopması) **açıkça** ve **test edilerek** çözmek.
 - Modül sınırları derleyici ve mimari testlerle korunan, temiz bir modüler monolit.
 - `docker compose up` ile tek komutla ayağa kalkan, simülatörle canlı demo yapılabilen bir sistem.
+- Proje sahibinin backend yetkinliklerini **kanıtlanabilir** biçimde tamamlamak: aşağıdaki her alan çalışan kod, test ve dokümanla gösterilir (bkz. [Yetkinlik hedefleri](#yetkinlik-hedefleri), [Karar K18](#19-kararlar-ve-ödünleşimler)).
+
+### Yetkinlik hedefleri
+
+Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı ilerletmelidir. Bir satır ancak **kod + test + bu dokümanda bir açıklama** varsa "kanıtlandı" sayılır. Durum sütunu her adım birleştiğinde güncellenir.
+
+| Alan | Projede nasıl kanıtlanır | Adımlar | Kanıt (test / dosya) | Durum |
+|---|---|---|---|---|
+| **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests` | Kısmen |
+| **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
+| **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `AuthorizationTests` | Kısmen |
+| **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri | 0.3, 2.3, 3.1, 3.2, 5.2, 6.4 | `docs/performance.md`, k6 betikleri, Aspire ekran görüntüleri | Kısmen |
+| **Mimari** — DDD | Modül = bounded context; aggregate, değer nesnesi, strongly-typed ID, domain event, durum makinesi aggregate içinde; `Result` ile iş kuralı | 0.4, 1.2, 1.3, 4.2–4.4 | `Vehicle`, `Rental`, `VehicleStateMachineTests` | Kısmen |
+| **Altyapı** — Docker, CI/CD, Terraform, Kubernetes | Docker Compose ile yerel ortam; GitHub Actions CI; üretim imajları + imaj taraması; Helm chart; Terraform ile küme ve altyapı; CI'dan Kubernetes'e otomatik dağıtım | 0.2, 0.6, Faz 7 | `deploy/`, `.github/workflows/`, `infra/terraform/`, `deploy/helm/` | Kısmen |
 
 ### Kapsam dışı
 - Admin paneli, mobil uygulama (yalnızca HTTP API + OpenAPI).
@@ -58,7 +72,10 @@
 | Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) |
 | Gözlemlenebilirlik | OpenTelemetry → .NET Aspire Dashboard (geliştirme) |
 | Test | xUnit, Testcontainers, NetArchTest |
-| Ortam | Docker Compose |
+| Yük testi | k6 |
+| Ortam | Docker Compose (geliştirme) |
+| CI/CD | GitHub Actions; imajlar GitHub Container Registry'de |
+| Dağıtım | Kubernetes (yerelde kind) + Helm; altyapı Terraform ile — bkz. [Karar K18](#19-kararlar-ve-ödünleşimler) |
 
 ---
 
@@ -855,7 +872,8 @@ Her adım **tek bir PR** boyutundadır, kendi testleriyle gelir ve "bitti" krite
 | Kilometre taşı | Adımlar | Sonuç |
 |---|---|---|
 | **M1 — Temel sürüm** (şu anki hedef) | Faz 0 (0.1–0.6), Faz 1 (1.1–1.4), 2.1, 2.2, 2.3, 2.7, 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 4.6 | Kayıt ol → yakındaki scooter'ları gör → kirala → kilit açılsın → sür → bölge kontrolüyle bitir → ücret kesilsin. Simülatörle uçtan uca çalışır. Zor problemlerden **çift kiralama (9.1)** ve **onaysız kilit açma (9.2)** çözülmüş olur. |
-| **M2 — Sağlamlaştırma** | 2.4, 2.5, 2.6, 2.8, 3.3, 4.5, Faz 5, Faz 6 | Tekrar/sırasız MQTT (9.5), GPS sapması (9.3), bağlantı kopması (9.4), rezervasyon, hız sınırı, bildirimler, gözlemlenebilirlik, GBFS, kaos testleri |
+| **M2 — Sağlamlaştırma** | 2.4, 2.5, 2.6, 2.8, 3.3, 4.5, Faz 5, Faz 6 | Tekrar/sırasız MQTT (9.5), GPS sapması (9.3), bağlantı kopması (9.4), rezervasyon, hız sınırı, bildirimler, gözlemlenebilirlik, rol tabanlı yetki, GBFS, kaos testleri, yük testi ve performans raporu, test kapsamı |
+| **M3 — Dağıtım** | Faz 7 | Terraform tek komutla Kubernetes kümesini ve altyapıyı kurar; uygulama Helm ile dağıtılır; CI her birleşmede imajı üretir, tarar ve kümeye dağıtıp duman testini çalıştırır; çok replikada yarış/Outbox garantileri yük altında kanıtlanır |
 
 **M1 sonrası duraklama:** M1 tamamlandıktan sonra proje sahibi kodu baştan sona inceleyip anlayana kadar M2'ye başlanmaz. Bu yüzden M1'deki her adım, sonunda "bu adımda ne yapıldı, neden, nereye bakmalı" özetiyle teslim edilir.
 
@@ -913,6 +931,7 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 |---|---|---|
 | 5.1 | Notifications: şablonlar, Mailpit'e e-posta, tekrar deneme | E-posta Mailpit'te görünür |
 | 5.2 | MQTT üzerinden trace yayılımı + özel metrikler | Aspire'da HTTP→RabbitMQ→MQTT→ack tek trace |
+| 5.3 | Güvenlik: rol tabanlı yetki (`rider`/`operator` claim'leri, policy'ler), operatör araç kayıt endpoint'i (K16'yı kapatır), giriş ve `POST /rentals` için rate limiting, OWASP API Top 10 kontrol listesi | `AuthorizationTests`: sürücü operatör uç noktasına `403` alır; limit aşımında `429` |
 
 ### Faz 6 — Cila (portfolyo)
 | # | Adım | Bitti kriteri |
@@ -920,7 +939,20 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 | 6.1 | GBFS v3 `vehicle_status.json` ve `geofencing_zones.json` uç noktaları | Resmi GBFS validator'ından geçer |
 | 6.2 | Uçtan uca kaos senaryoları (simülatör ile) | `EndToEndTests` yeşil |
 | 6.3 | README: mimari diyagram, "zor problemler" bölümü (testlere link), demo GIF'i, tek komutla çalıştırma | |
-| 6.4 | (İsteğe bağlı) k6 yük testi: 1000 sanal scooter, sonuçlar README'de | |
+| 6.4 | Performans: k6 yük testi (1000 sanal scooter + eşzamanlı kiralama), darboğaz analizi (`EXPLAIN ANALYZE`, OTel trace'leri), en az bir iyileştirme ve önce/sonra ölçümü | `docs/performance.md`'de p95 gecikme ve throughput tablosu; k6 eşikleri (thresholds) CI'da elle tetiklenen iş olarak çalışır |
+| 6.5 | Test kapsamı: CI'da kapsama raporu (coverlet + ReportGenerator), README'de rozet | Rapor CI artifact'ı olarak üretilir; domain projelerinde kapsama eşiği tutar |
+
+### Faz 7 — Dağıtım (Kubernetes + Terraform)
+
+M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sağlayıcı yalnızca ayrı bir Terraform ortamı olarak eklenebilir.
+
+| # | Adım | Bitti kriteri |
+|---|---|---|
+| 7.1 | Üretim imajları: multi-stage, non-root, küçük taban imaj; CI'da GHCR'a push + Trivy imaj taraması | Kritik açık varsa CI kırılır; imajlar commit SHA ile etiketlenir |
+| 7.2 | Helm chart: Api, Telemetry, Simulator; liveness `/health/live`, readiness `/health`; ConfigMap/Secret; migration ayrı Kubernetes `Job` olarak (K13'ün bedelini kapatır) | `helm install` sonrası tüm pod'lar `Ready`; `helm lint` CI'da |
+| 7.3 | Terraform: kind kümesi, namespace'ler, altyapı Helm release'leri (PostgreSQL+PostGIS, Redis, RabbitMQ, Mosquitto), uygulama release'i; state yerelde | Boş makinede `terraform apply` → duman testi yeşil; `terraform destroy` temiz siler |
+| 7.4 | CD: GitHub Actions'ta kind kümesi + `terraform apply` + uçtan uca duman testi; `main`'e birleşmede otomatik | Her birleşmede pipeline kümeyi kurar, dağıtır, test eder, yıkar |
+| 7.5 | Ölçekleme: API 3 replika + HPA; k6 senaryosu çok replikada çalışır | Yük altında çift kiralama = 0, kaybolan event = 0, iki kez işlenen event = 0 (testle doğrulanır) |
 
 ---
 
@@ -944,3 +976,4 @@ M1'de bilinçli olarak eksik kalanlar (M2'de tamamlanacak): telemetri tekrar/sı
 | **K14** | Daha önce değiştirilmiş (rotate edilmiş) bir refresh token tekrar sunulursa kullanıcının **tüm** aktif refresh token'ları iptal edilir | Değiştirilmiş token'ı yalnızca çalınmış bir kopya sunar; gerçek istemci yeni token'ı tutar. `refresh_tokens` tablosunda "aile" sütunu olmadığı için kullanıcı bazında iptal edilir | Başka cihazdaki oturumlar da düşer; tekrar giriş gerekir. Aynı token'ı eşzamanlı gönderen yarışta kaybeden 401 alır |
 | **K15** | Başlangıç bölge kontrolü (`ride_start_allowed`) senkron okumayla yapılır: `Rentals` → `IZonesModuleApi.EvaluateAsync`; izin yoksa kiralama kaydedilmez, `422` döner | Kullanıcı "başladı" görüp sonradan düşmez; okuma arayüzü modül kuralına uyar; telafi gerekmez | Rentals, Fleet ve Zones'a okuma bağımlılığı alır; aracın son konumu `IFleetModuleApi`'den gelir (varsayım, 4.2'de netleşir) |
 | **K16** | Araç kaydı (1.2) yalnızca seed ile: `Fleet:Seed:Enabled` sadece Development'ta açık; HTTP "araç ekle" endpoint'i yok | Identity'de rol/yetki modeli yok; endpoint açılırsa her müşteri araç kaydedebilir. Seed de `Vehicle.Register` üzerinden gider, `VehicleRegistered` gerçek kayıtla aynı yoldan yayınlanır | Production'da araç eklemenin yolu yok; operatör API'si rol/yetki modeliyle birlikte eklenecek (proje sahibiyle kararlaştırıldı, 01.12.2026) |
+| **K18** | Proje, proje sahibinin yetkinlik hedeflerini (§1 tablosu) kapatacak şekilde genişletildi: zorunlu yük testi ve performans raporu (6.4), test kapsamı (6.5), rol tabanlı yetki (5.3) ve yeni **M3 — Dağıtım** (Faz 7: Helm, Terraform, CD). Kubernetes hedefi yerel **kind** kümesi | Her alanın çalışan kod + testle gösterilmesi, sadece adının geçmesinden daha değerli. kind ücretsizdir, CI'da da çalışır ve aynı Helm chart/Terraform kodu bulut kümesine taşınabilir. M1 kapsamı ve sırası değişmedi | Yol haritası 6 adım uzar (M3); gerçek bulut ortamı (yönetilen veritabanı, ingress, DNS) gösterilmez — istenirse ayrı bir Terraform ortamı olarak eklenir (proje sahibinin isteğiyle, 04.12.2026) |
