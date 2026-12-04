@@ -22,10 +22,11 @@ Arayüzler: Swagger `:8080/swagger`, Aspire Dashboard `:18888`, RabbitMQ `:15672
 ## Çalışma şekli (Claude için)
 1. ARCHITECTURE.md'deki **yol haritasını sırayla** uygula. Şu anki hedef **M1 (Temel sürüm)**; M1 bitince proje sahibi kodu anlayana kadar M2'ye başlama. Her adım tek PR; bir adımı bitirmeden diğerine başlama, adım bitince dur ve özetle.
 2. Mimariden sapman gerekiyorsa önce sor; onaylanırsa **aynı PR'da** ARCHITECTURE.md'yi güncelle (özellikle "Kararlar" tablosu).
-3. Proje sahibi MQTT, PostGIS, OpenTelemetry ve Testcontainers'ta yeni ve kodu tamamen anlamak istiyor. Her adımın sonunda kısa bir "ne yapıldı / neden / hangi dosyalara bakmalı" özeti yaz; bu teknolojileri ilk kullandığın yerde koda kısa bir açıklayıcı yorum ekle.
-4. Bir adım "bitti" sayılmadan önce: `dotnet build` uyarısız, ilgili testler yeşil, mimari testler yeşil.
-5. Yeni NuGet paketi eklemeden önce gerekçesini PR açıklamasına yaz; lisansını kontrol et (aşağıya bak).
-6. Emin olmadığın bir domain kuralında (MDS geçişi, GBFS alanı) uydurma; spesifikasyona bak veya sor.
+3. Proje sahibi MQTT, PostGIS, OpenTelemetry, Testcontainers, k6, Kubernetes ve Terraform'da yeni ve kodu tamamen anlamak istiyor. Her adımın sonunda kısa bir "ne yapıldı / neden / hangi dosyalara bakmalı" özeti yaz; bu teknolojileri ilk kullandığın yerde koda kısa bir açıklayıcı yorum ekle.
+4. Projenin ikinci amacı proje sahibinin yetkinlik eksiklerini kapatmak (ARCHITECTURE.md §1 "Yetkinlik hedefleri", K18). Her adımın özetine bir **"Yetkinlik"** satırı ekle: hangi satırı ilerletti, kanıtı hangi test/dosya. Adım birleşince tablodaki "Durum" sütununu aynı PR'da güncelle. Bir alanı "kanıtlandı" saymak için kod + test + doküman gerekir; sadece paket eklemek sayılmaz.
+5. Bir adım "bitti" sayılmadan önce: `dotnet build` uyarısız, ilgili testler yeşil, mimari testler yeşil.
+6. Yeni NuGet paketi (veya Helm chart, Terraform provider) eklemeden önce gerekçesini PR açıklamasına yaz; lisansını kontrol et (aşağıya bak).
+7. Emin olmadığın bir domain kuralında (MDS geçişi, GBFS alanı) uydurma; spesifikasyona bak veya sor.
 
 ## Mimari kurallar (ihlal = CI kırılır)
 - Bir modül yalnızca `BuildingBlocks.*` ve **diğer modüllerin `.Contracts` projelerine** referans verebilir. Başka bir modülün implementasyon projesine referans **yasak**.

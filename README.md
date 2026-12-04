@@ -12,6 +12,20 @@ MQTT `Telemetry` service and a scooter `Simulator`.
 PostgreSQL 17 + PostGIS · Redis 7 · RabbitMQ + MassTransit 8 · Mosquitto (MQTT 5) + MQTTnet ·
 OpenTelemetry → Aspire Dashboard · xUnit + Testcontainers.
 
+## What this project demonstrates
+
+Each area counts as done only when it has working code, tests and a written explanation.
+Full table (in Turkish): [ARCHITECTURE.md §1](ARCHITECTURE.md#yetkinlik-hedefleri).
+
+| Area | How | Status |
+|---|---|---|
+| Testing | xUnit unit tests, integration tests against real containers (Testcontainers + Respawn), architecture tests, coverage in CI | In progress |
+| Messaging | Hand-written Outbox/Inbox, idempotent consumers, `Idempotency-Key`, race conditions proven by tests | In progress |
+| Security | JWT + refresh token rotation with reuse detection, role-based authorization, rate limiting | In progress |
+| Database & observability | PostGIS geofencing, partitioned telemetry, query analysis, OpenTelemetry tracing across HTTP → RabbitMQ → MQTT, k6 load tests | In progress |
+| Architecture | Domain-Driven Design: modules as bounded contexts, aggregates, domain events, state machines | In progress |
+| Infrastructure | Docker Compose, GitHub Actions CI/CD, Helm, Terraform, Kubernetes (kind) | Planned (milestone M3) |
+
 ## Getting started
 
 Requirements: .NET 10 SDK, Docker.
