@@ -62,20 +62,32 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 
 ### Teknoloji yığını
 
-| Alan | Seçim |
-|---|---|
-| Runtime | **.NET 10 (LTS)** — bkz. [Karar K1](#19-kararlar-ve-ödünleşimler) |
-| Veritabanı | PostgreSQL 17 + PostGIS, EF Core 10 (Npgsql + NetTopologySuite) |
-| Önbellek / yakındaki araçlar | Redis 7 (GEO komutları) |
-| Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** |
-| Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) |
-| Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) |
-| Gözlemlenebilirlik | OpenTelemetry → .NET Aspire Dashboard (geliştirme) |
-| Test | xUnit, Testcontainers, NetArchTest |
-| Yük testi | k6 |
-| Ortam | Docker Compose (geliştirme) |
-| CI/CD | GitHub Actions; imajlar GitHub Container Registry'de |
-| Dağıtım | Kubernetes (yerelde kind) + Helm; altyapı Terraform ile — bkz. [Karar K18](#19-kararlar-ve-ödünleşimler) |
+"Durum" sütunu: **Kullanımda** = kodda ve testlerde var; **Planlı (adım)** = yol haritasında, o adımda gelecek. Bir adım birleşince ilgili satır aynı PR'da güncellenir.
+
+| Alan | Seçim | Durum |
+|---|---|---|
+| Runtime | **.NET 10 (LTS)** — bkz. [Karar K1](#19-kararlar-ve-ödünleşimler) | Kullanımda |
+| HTTP API | ASP.NET Core Minimal API, OpenAPI + Swagger UI, RFC 9457 `ProblemDetails` | Kullanımda |
+| Kimlik doğrulama | JWT Bearer (HS256, K12) + refresh token rotasyonu (K14) | Kullanımda |
+| Yetkilendirme | Rol/policy tabanlı yetki (`rider`/`operator`), ASP.NET Core rate limiting | Planlı (5.3) |
+| Veritabanı | PostgreSQL 17, EF Core 10 (Npgsql), EFCore.NamingConventions (`snake_case`) | Kullanımda |
+| Coğrafi veri | PostGIS + NetTopologySuite | PostGIS imajı kullanımda; sorgular planlı (3.1, 3.2) |
+| Önbellek / yakındaki araçlar | Redis 7 (GEO komutları) | Bağlantı + health check kullanımda; GEO planlı (1.4) |
+| Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** | Kullanımda |
+| Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) | Kullanımda |
+| Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) | Mosquitto kullanımda; MQTTnet planlı (2.1–2.3, 2.7) |
+| Sektör standartları | MDS 2.0 (araç durumları), GBFS v3 (bölgeler, `vehicle_status`) | MDS planlı (1.3); GBFS planlı (3.1, 6.1) |
+| E-posta (geliştirme) | Mailpit | Konteyner kullanımda; gönderim planlı (5.1) |
+| Gözlemlenebilirlik | OpenTelemetry (trace, metrik, log) → .NET Aspire Dashboard (geliştirme) | Kullanımda; MQTT üzerinden trace planlı (5.2) |
+| Test | xUnit v3, Shouldly, Testcontainers, Respawn, NetArchTest, `FakeTimeProvider` | Kullanımda |
+| Test kapsamı | coverlet + ReportGenerator | Planlı (6.5) |
+| Yük testi | k6 | Planlı (6.4) |
+| Ortam | Docker Compose (geliştirme) | Kullanımda |
+| CI | GitHub Actions, Dependabot | Kullanımda |
+| İmaj ve güvenlik taraması | GitHub Container Registry, Trivy | Planlı (7.1) |
+| Dağıtım | Kubernetes (yerelde kind) + Helm — bkz. [Karar K18](#19-kararlar-ve-ödünleşimler) | Planlı (7.2, 7.5) |
+| Altyapı kodu (IaC) | Terraform | Planlı (7.3) |
+| CD | GitHub Actions → kind kümesine otomatik dağıtım | Planlı (7.4) |
 
 ---
 
