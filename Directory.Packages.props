@@ -35,8 +35,15 @@
   <ItemGroup>
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
+    <!-- PostGIS geometry columns via NetTopologySuite (PostgreSQL license / BSD-3-Clause); same version as the provider. -->
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" Version="10.0.4" />
     <!-- Design-time only (MIT): needed by `dotnet ef migrations add`; never flows to consumers (PrivateAssets=all). -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+  </ItemGroup>
+
+  <!-- Redis client (MIT). Stays on 2.x: AspNetCore.HealthChecks.Redis 9.0.0 is built against 2.x. -->
+  <ItemGroup>
+    <PackageVersion Include="StackExchange.Redis" Version="2.13.23" />
   </ItemGroup>
 
   <!-- Messaging: MassTransit 8.x is Apache-2.0; v9+ is commercial (CLAUDE.md, ARCHITECTURE.md K7). Do not upgrade to 9. -->
@@ -60,6 +67,7 @@
   <ItemGroup>
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
   </ItemGroup>

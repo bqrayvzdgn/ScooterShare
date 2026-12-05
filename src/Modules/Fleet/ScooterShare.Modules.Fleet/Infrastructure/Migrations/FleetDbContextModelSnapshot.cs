@@ -3,6 +3,7 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using NetTopologySuite.Geometries;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using ScooterShare.Modules.Fleet.Infrastructure;
 
@@ -21,6 +22,7 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("ScooterShare.BuildingBlocks.Infrastructure.Messaging.Inbox.InboxMessage", b =>
@@ -95,6 +97,10 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int?>("BatteryPct")
+                        .HasColumnType("integer")
+                        .HasColumnName("battery_pct");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -108,6 +114,10 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                     b.Property<string>("LastEventType")
                         .HasColumnType("text")
                         .HasColumnName("last_event_type");
+
+                    b.Property<Point>("LastLocation")
+                        .HasColumnType("geometry(Point,4326)")
+                        .HasColumnName("last_location");
 
                     b.Property<DateTimeOffset?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
@@ -146,7 +156,10 @@ namespace ScooterShare.Modules.Fleet.Infrastructure.Migrations
                     b.HasIndex("VehicleTypeId")
                         .HasDatabaseName("ix_vehicles_vehicle_type_id");
 
-                    b.ToTable("vehicles", "fleet");
+                    b.ToTable("vehicles", "fleet", t =>
+                        {
+                            t.HasCheckConstraint("ck_vehicles_battery_pct", "battery_pct BETWEEN 0 AND 100");
+                        });
                 });
 
             modelBuilder.Entity("ScooterShare.Modules.Fleet.Domain.VehicleStateTransition", b =>

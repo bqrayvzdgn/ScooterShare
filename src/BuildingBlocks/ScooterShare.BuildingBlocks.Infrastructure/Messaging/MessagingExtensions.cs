@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 using ScooterShare.BuildingBlocks.Contracts;
 using ScooterShare.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using ScooterShare.BuildingBlocks.Infrastructure.Observability;
@@ -82,7 +83,11 @@ public static class MessagingExtensions
     /// Registers a module's <see cref="ModuleDbContext"/> together with its Outbox: the SaveChanges
     /// interceptor that fills it and the background processor that drains it.
     /// </summary>
-    public static IServiceCollection AddModuleDbContext<TContext>(this IServiceCollection services, string connectionString)
+    /// <param name="configureNpgsql">Provider plugins a module needs, e.g. <c>o =&gt; o.UseNetTopologySuite()</c> for PostGIS.</param>
+    public static IServiceCollection AddModuleDbContext<TContext>(
+        this IServiceCollection services,
+        string connectionString,
+        Action<NpgsqlDbContextOptionsBuilder>? configureNpgsql = null)
         where TContext : ModuleDbContext
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -90,7 +95,7 @@ public static class MessagingExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<DomainEventsToOutboxInterceptor>();
         services.AddDbContext<TContext>((sp, options) => options
-            .UseNpgsql(connectionString)
+            .UseNpgsql(connectionString, npgsql => configureNpgsql?.Invoke(npgsql))
             .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>()));
 
         services.AddScoped<OutboxPublisher<TContext>>();

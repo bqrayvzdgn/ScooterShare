@@ -6,8 +6,8 @@ using ScooterShare.Modules.Fleet.Domain;
 namespace ScooterShare.Modules.Fleet.Infrastructure;
 
 /// <remarks>
-/// Registration (1.2) and the state machine (1.3) columns. The location step (1.4) adds the rest of
-/// ARCHITECTURE.md §10's <c>vehicles</c> columns with a forward-only migration.
+/// Registration (1.2), state machine (1.3) and location (1.4) columns. <c>current_rental_id</c> from
+/// ARCHITECTURE.md §10 arrives with Rentals (4.2).
 /// </remarks>
 internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
 {
@@ -17,7 +17,8 @@ internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.ToTable("vehicles");
+        // The domain already refuses other values; the database is the last line of defence.
+        builder.ToTable("vehicles", t => t.HasCheckConstraint("ck_vehicles_battery_pct", "battery_pct BETWEEN 0 AND 100"));
         builder.HasKey(v => v.Id);
 
         builder.Property(v => v.Code).HasMaxLength(Vehicle.MaxCodeLength).IsRequired();
@@ -36,6 +37,11 @@ internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
         builder.Property(v => v.StateBeforeCommsLost).HasConversion<SnakeCaseEnumConverter<VehicleState>>();
         builder.Property(v => v.IsContactable);
         builder.Property(v => v.LastSeenAt);
+
+        builder.Property(v => v.LastLocation)
+            .HasConversion<GeoPointToPointConverter>()
+            .HasColumnType(GeoPointToPointConverter.ColumnType);
+        builder.Property(v => v.BatteryPct);
 
         // The history is part of the aggregate so a transition and its history row are saved together, but it is
         // never loaded: the vehicle only appends to it. A same-schema foreign key keeps orphan rows impossible.

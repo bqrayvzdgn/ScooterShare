@@ -47,7 +47,7 @@ public sealed class IdentityApiFixture : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("ConnectionStrings:Postgres", _infrastructure.PostgresConnectionString);
         builder.UseSetting("ConnectionStrings:RabbitMq", _infrastructure.RabbitMqConnectionString);
         // Only used by the /health check, which these tests never call; nothing connects to it at startup.
-        builder.UseSetting("ConnectionStrings:Redis", "localhost:6379");
+        builder.UseSetting("ConnectionStrings:Redis", _infrastructure.RedisConnectionString);
         builder.UseSetting("Auth:Jwt:SigningKey", SigningKey);
     }
 }
