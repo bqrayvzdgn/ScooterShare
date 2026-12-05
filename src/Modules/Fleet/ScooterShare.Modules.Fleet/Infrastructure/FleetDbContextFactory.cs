@@ -14,7 +14,7 @@ internal sealed class FleetDbContextFactory : IDesignTimeDbContextFactory<FleetD
     public FleetDbContext CreateDbContext(string[] args)
     {
         var options = new DbContextOptionsBuilder<FleetDbContext>()
-            .UseNpgsql("Host=localhost;Database=scootershare;Username=scootershare")
+            .UseNpgsql("Host=localhost;Database=scootershare;Username=scootershare", npgsql => npgsql.UseNetTopologySuite())
             .Options;
         return new FleetDbContext(options);
     }

@@ -22,4 +22,22 @@ internal sealed class FleetSeedOptions
     /// <summary>GBFS <c>max_range_meters</c> of the seeded vehicle type.</summary>
     [Range(1, 1_000_000)]
     public int MaxRangeM { get; set; }
+
+    /// <summary>
+    /// Until the simulator reports positions (Faz 2), the seed puts each vehicle on the map itself: it calls
+    /// <c>Vehicle.ReportLocation</c>, which makes the vehicle <c>available</c>. Integration tests turn it off to
+    /// get vehicles that are still <c>unknown</c>.
+    /// </summary>
+    public bool PlaceVehicles { get; set; }
+
+    /// <summary>Centre of the area the vehicles are spread over (WGS84).</summary>
+    [Range(-90.0, 90.0)]
+    public double CenterLat { get; set; }
+
+    [Range(-180.0, 180.0)]
+    public double CenterLon { get; set; }
+
+    /// <summary>Radius of the area, in metres.</summary>
+    [Range(1, 50_000)]
+    public int SpreadM { get; set; }
 }

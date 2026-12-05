@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ScooterShare.BuildingBlocks.Contracts;
 using ScooterShare.BuildingBlocks.Domain;
 using ScooterShare.BuildingBlocks.Infrastructure.Persistence;
 using ScooterShare.Modules.Fleet.Contracts;
@@ -26,6 +27,9 @@ internal sealed partial class FleetSeeder(
     ILogger<FleetSeeder> logger)
 {
     public const string VehicleTypeCode = "scooter_standing";
+
+    /// <summary>Recorded as the source of the seed's state transitions in <c>vehicle_state_history</c>.</summary>
+    public const string SeedSource = "seed";
 
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
@@ -52,6 +56,45 @@ internal sealed partial class FleetSeeder(
 
         FleetTelemetry.VehiclesRegistered.Add(added);
         LogSeeded(logger, added, settings.VehicleCount);
+
+        if (settings.PlaceVehicles)
+        {
+            await PlaceUnplacedVehiclesAsync(settings, wantedCodes, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Gives every seeded vehicle that has never reported a position one inside the configured area. Also covers
+    /// a database seeded before step 1.4, whose vehicles have no location yet.
+    /// </summary>
+    private async Task PlaceUnplacedVehiclesAsync(FleetSeedOptions settings, List<string> wantedCodes, CancellationToken cancellationToken)
+    {
+        var unplaced = await db.Vehicles
+            .Where(v => wantedCodes.Contains(v.Code) && v.LastLocation == null)
+            .ToListAsync(cancellationToken);
+        if (unplaced.Count == 0)
+        {
+            return;
+        }
+
+        var center = new GeoPoint(settings.CenterLat, settings.CenterLon);
+        foreach (var vehicle in unplaced)
+        {
+            var number = wantedCodes.IndexOf(vehicle.Code) + 1;
+            var location = SeedLayout.Spread(center, settings.SpreadM, number, wantedCodes.Count);
+            Expect(vehicle.ReportLocation(location, SeedLayout.Battery(number), timeProvider.GetUtcNow(), SeedSource));
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            LogPlaced(logger, unplaced.Count);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another instance placed them first (xmin changed under us); its positions are just as good.
+            db.ChangeTracker.Clear();
+        }
     }
 
     private async Task<VehicleTypeId> EnsureVehicleTypeAsync(FleetSeedOptions settings, CancellationToken cancellationToken)
@@ -107,6 +150,17 @@ internal sealed partial class FleetSeeder(
             ? result.Value
             : throw new InvalidOperationException($"Seed data was rejected by the domain: {result.Error.Code}.");
 
+    private static void Expect(Result result)
+    {
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException($"Seed data was rejected by the domain: {result.Error.Code}.");
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Fleet seed added {Added} of {Wanted} vehicles")]
     private static partial void LogSeeded(ILogger logger, int added, int wanted);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Fleet seed placed {Count} vehicles on the map")]
+    private static partial void LogPlaced(ILogger logger, int count);
 }

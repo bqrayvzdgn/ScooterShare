@@ -1,3 +1,4 @@
+using ScooterShare.BuildingBlocks.Contracts;
 using ScooterShare.BuildingBlocks.Domain;
 using ScooterShare.Modules.Fleet.Contracts;
 
@@ -55,6 +56,12 @@ internal sealed class Vehicle : AggregateRoot<VehicleId>
 
     public DateTimeOffset? LastSeenAt { get; private set; }
 
+    /// <summary>Where the device last said it was; <c>null</c> until its first report.</summary>
+    public GeoPoint? LastLocation { get; private set; }
+
+    /// <summary>0-100; <c>null</c> until the first report.</summary>
+    public int? BatteryPct { get; private set; }
+
     /// <summary>Only the transitions made since the vehicle was loaded; the full history stays in the database.</summary>
     public IReadOnlyCollection<VehicleStateTransition> StateHistory => _stateHistory.AsReadOnly();
 
@@ -106,6 +113,27 @@ internal sealed class Vehicle : AggregateRoot<VehicleId>
                 TransitionTo(next, eventType, at, source, correlationId),
             _ => FleetErrors.InvalidStateTransition,
         };
+    }
+
+    /// <summary>
+    /// Records a position report from the device. The first report of a new vehicle is the MDS <c>located</c>
+    /// event (<c>unknown → available</c>); later reports only move the vehicle and never change its state.
+    /// Telemetry (2.3) calls this for every accepted report; until then the dev seed does.
+    /// </summary>
+    public Result ReportLocation(GeoPoint location, int batteryPct, DateTimeOffset at, string source)
+    {
+        if (batteryPct is < 0 or > 100)
+        {
+            return FleetErrors.InvalidBatteryLevel;
+        }
+
+        LastLocation = location;
+        BatteryPct = batteryPct;
+        LastSeenAt = at;
+
+        return State == VehicleState.Unknown
+            ? Apply(VehicleEventType.Located, at, source)
+            : Result.Success();
     }
 
     private Result LoseComms(DateTimeOffset at, string source, Guid? correlationId)

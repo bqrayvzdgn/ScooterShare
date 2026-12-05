@@ -16,6 +16,10 @@ internal sealed class FleetDbContext(DbContextOptions<FleetDbContext> options) :
     {
         base.OnModelCreating(modelBuilder);
 
+        // PostGIS adds geometry types and spatial functions to PostgreSQL. The migration runs
+        // "CREATE EXTENSION IF NOT EXISTS postgis", so a fresh database (e.g. a test container) gets it too.
+        modelBuilder.HasPostgresExtension("postgis");
+
         modelBuilder.ApplyConfiguration(new VehicleTypeConfiguration());
         modelBuilder.ApplyConfiguration(new VehicleConfiguration());
         modelBuilder.ApplyConfiguration(new VehicleStateTransitionConfiguration());

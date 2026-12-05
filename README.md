@@ -10,10 +10,10 @@ MQTT `Telemetry` service and a scooter `Simulator`.
 ## Stack
 
 **In use:** .NET 10 · ASP.NET Core Minimal API · JWT + refresh tokens · PostgreSQL 17 + EF Core 10 ·
-RabbitMQ + MassTransit 8 · hand-written Outbox/Inbox · OpenTelemetry → Aspire Dashboard ·
+RabbitMQ + MassTransit 8 · hand-written Outbox/Inbox · Redis GEO · PostGIS + NetTopologySuite · OpenTelemetry → Aspire Dashboard ·
 xUnit + Shouldly + Testcontainers + Respawn + NetArchTest · Docker Compose · GitHub Actions.
 
-**Planned:** PostGIS + NetTopologySuite queries · Redis GEO · MQTT 5 (Mosquitto + MQTTnet) · GBFS v3 ·
+**Planned:** PostGIS zone queries · MQTT 5 (Mosquitto + MQTTnet) · GBFS v3 ·
 role-based authorization + rate limiting · k6 load tests · test coverage · Kubernetes (kind) + Helm ·
 Terraform · Trivy image scanning · continuous deployment ·
 in-cluster monitoring (OTel Collector, Prometheus, Grafana, Loki, Tempo) with dashboards and alerts.

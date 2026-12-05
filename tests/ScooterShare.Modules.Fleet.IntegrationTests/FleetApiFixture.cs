@@ -5,7 +5,7 @@ using ScooterShare.TestInfrastructure;
 namespace ScooterShare.Modules.Fleet.IntegrationTests;
 
 /// <summary>
-/// The real API host running in memory against real PostgreSQL and RabbitMQ containers, shared by every test
+/// The real API host running in memory against real PostgreSQL, RabbitMQ and Redis containers, shared by every test
 /// in the collection. Starting it applies the Fleet migrations, so the migration itself is under test.
 /// </summary>
 /// <remarks>
@@ -19,6 +19,8 @@ public sealed class FleetApiFixture : WebApplicationFactory<Program>, IAsyncLife
     private readonly InfrastructureFixture _infrastructure = new();
 
     public string PostgresConnectionString => _infrastructure.PostgresConnectionString;
+
+    public string RedisConnectionString => _infrastructure.RedisConnectionString;
 
     async ValueTask IAsyncLifetime.InitializeAsync()
     {
@@ -43,11 +45,12 @@ public sealed class FleetApiFixture : WebApplicationFactory<Program>, IAsyncLife
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Postgres", _infrastructure.PostgresConnectionString);
         builder.UseSetting("ConnectionStrings:RabbitMq", _infrastructure.RabbitMqConnectionString);
-        // Only used by the /health check, which these tests never call; nothing connects to it at startup.
-        builder.UseSetting("ConnectionStrings:Redis", "localhost:6379");
+        builder.UseSetting("ConnectionStrings:Redis", _infrastructure.RedisConnectionString);
         builder.UseSetting("Auth:Jwt:SigningKey", "integration-test-signing-key-0123456789abcdef");
         builder.UseSetting("Fleet:Seed:Enabled", "false");
         builder.UseSetting("Fleet:Seed:VehicleCount", SeedVehicleCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // Seeded vehicles stay "unknown" here; the 1.2/1.3 tests rely on that. Placement has its own test.
+        builder.UseSetting("Fleet:Seed:PlaceVehicles", "false");
     }
 }
 
