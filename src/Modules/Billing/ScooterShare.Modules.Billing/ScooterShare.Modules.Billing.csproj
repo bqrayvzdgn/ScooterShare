@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Design-time only: lets `dotnet ef migrations add` work; PrivateAssets keeps it out of consumers. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\ScooterShare.BuildingBlocks.Infrastructure\ScooterShare.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\ScooterShare.Modules.Billing.Contracts\ScooterShare.Modules.Billing.Contracts.csproj" />
+    <!-- Consumed events: UserRegistered (customer record) and the rental lifecycle (pre-authorization). -->
+    <ProjectReference Include="..\..\Identity\ScooterShare.Modules.Identity.Contracts\ScooterShare.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Rentals\ScooterShare.Modules.Rentals.Contracts\ScooterShare.Modules.Rentals.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

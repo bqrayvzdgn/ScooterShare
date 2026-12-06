@@ -15,6 +15,13 @@
     <Project Path="src/Modules/Fleet/ScooterShare.Modules.Fleet.Contracts/ScooterShare.Modules.Fleet.Contracts.csproj" />
     <Project Path="src/Modules/Fleet/ScooterShare.Modules.Fleet/ScooterShare.Modules.Fleet.csproj" />
   </Folder>
+  <Folder Name="/Modules/Billing/">
+    <Project Path="src/Modules/Billing/ScooterShare.Modules.Billing/ScooterShare.Modules.Billing.csproj" />
+    <Project Path="src/Modules/Billing/ScooterShare.Modules.Billing.Contracts/ScooterShare.Modules.Billing.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/Modules/Rentals/">
+    <Project Path="src/Modules/Rentals/ScooterShare.Modules.Rentals.Contracts/ScooterShare.Modules.Rentals.Contracts.csproj" />
+  </Folder>
   <Folder Name="/Modules/Zones/">
     <Project Path="src/Modules/Zones/ScooterShare.Modules.Zones/ScooterShare.Modules.Zones.csproj" />
     <Project Path="src/Modules/Zones/ScooterShare.Modules.Zones.Contracts/ScooterShare.Modules.Zones.Contracts.csproj" />
@@ -30,6 +37,8 @@
     <Project Path="tests/ScooterShare.ArchitectureTests/ScooterShare.ArchitectureTests.csproj" />
     <Project Path="tests/ScooterShare.BuildingBlocks.IntegrationTests/ScooterShare.BuildingBlocks.IntegrationTests.csproj" />
     <Project Path="tests/ScooterShare.BuildingBlocks.Tests/ScooterShare.BuildingBlocks.Tests.csproj" />
+    <Project Path="tests/ScooterShare.Modules.Billing.IntegrationTests/ScooterShare.Modules.Billing.IntegrationTests.csproj" />
+    <Project Path="tests/ScooterShare.Modules.Billing.Tests/ScooterShare.Modules.Billing.Tests.csproj" />
     <Project Path="tests/ScooterShare.Modules.Fleet.IntegrationTests/ScooterShare.Modules.Fleet.IntegrationTests.csproj" />
     <Project Path="tests/ScooterShare.Modules.Fleet.Tests/ScooterShare.Modules.Fleet.Tests.csproj" />
     <Project Path="tests/ScooterShare.Modules.Identity.IntegrationTests/ScooterShare.Modules.Identity.IntegrationTests.csproj" />

@@ -48,7 +48,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | Alan | Projede nasıl kanıtlanır | Adımlar | Kanıt (test / dosya) | Durum |
 |---|---|---|---|---|
 | **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, 2.2, 2.3, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile), `SimulatorMessagesTests` (retained status, LWT, `FakeTimeProvider` ile periyodik rapor), `TelemetryIngestionTests` (dört gerçek konteyner birlikte: Mosquitto → PostgreSQL + Redis + RabbitMQ; kalıcı oturumdan yeniden teslim) | Kısmen |
-| **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DeviceCommandGatewayTests` (aynı komut iki kez gelir → bir kez teslim; kayıp ack → yeniden gönderme, cihazda tek çalışma; cevapsız komut → `DeviceCommandExpired`; `FOR UPDATE SKIP LOCKED` dispatcher), `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
+| **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `PaymentAuthorizationTests` (aynı `RentalRequested` iki kez / farklı EventId ile → tek provizyon, sağlayıcıya idempotency anahtarı; eşzamanlı bırakmalarda `xmin` + anahtar → tek serbest bırakma), `DeviceCommandGatewayTests` (aynı komut iki kez gelir → bir kez teslim; kayıp ack → yeniden gönderme, cihazda tek çalışma; cevapsız komut → `DeviceCommandExpired`; `FOR UPDATE SKIP LOCKED` dispatcher), `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
 | **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `MqttAclTests` (cihaz başka cihazın topic'ine yazınca `NotAuthorized`), `AuthorizationTests` | Kısmen |
 | **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `ZoneEvaluationTests` (`geography` ile metre cinsinden tolerans çemberi `ST_Buffer`, `ST_Intersects`/`ST_Covers`/`ST_Intersection`; sınır ve çakışma durumları), `ZoneImportTests` (GBFS bölgeleri `geometry(MultiPolygon,4326)`'e; `ST_Covers` ile boylam/enlem sırası kontrolü; `EXPLAIN` planında GiST indeksi `ix_zones_geom`), `TelemetryIngestionTests` (günlük partition'lı `telemetry_points`, satırın gün partition'ına düştüğü `tableoid` ile doğrulanır; `telemetry.*` metrikleri), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
 | **Mimari** — DDD | Modül = bounded context; aggregate, değer nesnesi, strongly-typed ID, domain event, durum makinesi aggregate içinde; `Result` ile iş kuralı | 0.4, 1.2, 1.3, 4.2–4.4 | `Vehicle`, `Rental`, `VehicleStateMachineTests` | Kısmen |
@@ -292,8 +292,8 @@ Tüm eventler ilgili modülün `.Contracts` projesindedir, `IIntegrationEvent`'t
 | Rentals | `TripStarted` | RentalId, VehicleId, UserId, StartedAt, StartLocation | Fleet (→ `on_trip`), Notifications |
 | Rentals | `TripEnded` | RentalId, VehicleId, UserId, StartedAt, EndedAt, EndLocation, EndedOffline | Fleet (→ `available`), Billing (tahsilat), Notifications |
 | Rentals | `RentalUnlockFailed` | RentalId, VehicleId, Reason (`timeout`/`rejected`) | Fleet (→ `available`), Billing (provizyonu bırak), Notifications |
-| Billing | `PaymentAuthorized` | RentalId, AuthorizationId, Amount | Rentals (kilit açmaya devam) |
-| Billing | `PaymentAuthorizationFailed` | RentalId, Reason | Rentals (kiralamayı iptal et) |
+| Billing | `PaymentAuthorized` | RentalId, AuthorizationId, AmountMinor, Currency | Rentals (kilit açmaya devam) |
+| Billing | `PaymentAuthorizationFailed` | RentalId, Reason (`no_payment_method` / `pricing_plan_not_found` / `declined`) | Rentals (kiralamayı iptal et) |
 | Billing | `RentalCharged` | RentalId, InvoiceId, Total | Notifications (fatura e-postası) |
 | Telemetry | `VehiclePositionChanged` | VehicleId, Location, AccuracyM, SpeedKph, BatteryPct, DeviceTs, IsOnTrip | Fleet (GEO), Zones (yolculuk sırasında değerlendirme) |
 | Telemetry | `VehicleBatteryChanged` | VehicleId, BatteryPct | Fleet (eşik altı → `non_operational`) |
@@ -331,9 +331,12 @@ public interface IZonesModuleApi
 // ScooterShare.Modules.Billing.Contracts
 public interface IBillingModuleApi
 {
-    Task<PriceQuote> GetQuoteAsync(VehicleTypeId type, CancellationToken ct);
+    Task<PriceQuote?> GetQuoteAsync(VehicleTypeId type, CancellationToken ct);   // null = plan yok, kiralanamaz
     Task<bool> HasValidPaymentMethodAsync(UserId userId, CancellationToken ct);
 }
+// PriceQuote (4.1): PricingPlanId, UnlockFee, PerMinute, PreAuthorization (Money).
+// Rentals.Contracts'taki RentalRequested / RentalUnlockFailed / ReservationReleased 4.1'de açıldı (Billing dinliyor);
+// onları yayınlayan Rentals modülü 4.2 ile gelir.
 ```
 
 Public arayüzler başka modülün verisini **değiştirmez**. Durum değişikliği her zaman event ile olur.
@@ -611,15 +614,17 @@ Fiyat, kiralama başlarken **kopyalanır** (`quoted_*`): kullanıcıya gösteril
 
 ### `billing`
 ```
-pricing_plans    (id PK, vehicle_type_id, unlock_fee_minor, per_minute_minor, preauth_minor,
-                  currency, valid_from, valid_to NULL)
+pricing_plans    (id PK, vehicle_type_id NULL (NULL = varsayılan plan), unlock_fee_minor, per_minute_minor,
+                  preauth_minor, currency, valid_from, valid_to NULL)
 customers        (user_id PK, created_at)
-payment_methods  (id PK, user_id, provider_token, brand, last4, is_default)
-payments         (id PK, rental_id UNIQUE, status 'authorized'|'captured'|'released'|'failed',
-                  authorized_minor, captured_minor NULL, currency, provider_ref,
-                  idempotency_key UNIQUE, created_at, updated_at)
+payment_methods  (id PK, user_id, provider_token, brand, last4, is_default, created_at,
+                  UNIQUE(user_id, provider_token), UNIQUE(user_id) WHERE is_default)
+payments         (id PK, rental_id UNIQUE, user_id, status 'authorized'|'captured'|'released'|'failed',
+                  authorized_minor NULL, captured_minor NULL, currency NULL, provider_ref NULL,
+                  failure_reason NULL, idempotency_key UNIQUE, created_at, updated_at, xmin)
 invoices         (id PK, rental_id UNIQUE, user_id, lines jsonb, total_minor, currency, issued_at)
 ```
+4.1 `pricing_plans`, `customers`, `payment_methods`, `payments` tablolarını getirir (`captured_minor` ve `invoices` 4.6 ile). Plan seçimi: aracın tipine ait geçerli plan, yoksa varsayılan plan (`vehicle_type_id` NULL); birden çok geçerliyse en son başlayan (K28). Varsayılan plan `Billing:Seed` ayarından gelir (yalnız Development). Ödeme sağlayıcısı `FakePaymentProvider`: test token'ları `tok_visa`, `tok_mastercard`, `tok_decline`; gecikme ve hata oranı `Billing:FakeProvider`'da. Kart uçları: `POST /payment-methods {token}` (ilk kart varsayılan; aynı token tekrar gelirse mevcut kayıt 200 ile döner), `GET /payment-methods`.
 Tahsilat tutarı: `unlock_fee + ceil(dakika) × per_minute`. Tutar provizyondan büyükse fark ayrı bir tahsilat olarak çekilir. Sağlayıcıya giden her çağrıda `idempotency_key = rental_id + işlem` gönderilir.
 
 ### `notifications`
@@ -862,8 +867,17 @@ E-scooter-sharing/
 │   │   │       ├── Infrastructure/ # ZonesDbContext, konfigürasyonlar (geom shadow property), Migrations/
 │   │   │       ├── Seeding/       # kadikoy-geofencing-zones.json (gömülü kaynak), ZonesSeedService
 │   │   │       └── ZonesModule.cs
-│   │   ├── Rentals/     (aynı yapı)
-│   │   ├── Billing/     (aynı yapı)
+│   │   ├── Rentals/
+│   │   │   └── ScooterShare.Modules.Rentals.Contracts/  # 4.1'de açıldı: Billing'in dinlediği eventler; modül 4.2'de
+│   │   ├── Billing/
+│   │   │   ├── ScooterShare.Modules.Billing.Contracts/  # IBillingModuleApi, PriceQuote, PaymentAuthorized(/Failed)
+│   │   │   └── ScooterShare.Modules.Billing/
+│   │   │       ├── Domain/        # PricingPlan, Customer, PaymentMethod, Payment (durum makinesi)
+│   │   │       ├── Payments/      # IPaymentProvider, FakePaymentProvider (sistem sınırı)
+│   │   │       ├── IntegrationEventHandlers/  # UserRegistered, RentalRequested, RentalUnlockFailed, ReservationReleased
+│   │   │       ├── Features/      # AddPaymentMethod, ListPaymentMethods
+│   │   │       ├── Infrastructure/ Seeding/
+│   │   │       └── BillingModule.cs, BillingModuleApi.cs
 │   │   └── Notifications/ (aynı yapı)
 │   │
 │   ├── Services/
@@ -1054,3 +1068,4 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K25** | Komut geçidi veritabanı tabanlıdır: `device_commands` satırı hem iş listesi hem durumdur; `CommandDispatcher` her `PollInterval`'da (200 ms) vadesi gelen satırları `FOR UPDATE SKIP LOCKED` ile kilitler, yayınlar / yeniden yayınlar / süresini doldurur. Ack işleyicisi aynı satırı `FOR UPDATE` ile kilitler | Bellek içi zamanlayıcı yeniden başlatmada komutları kaybederdi; RabbitMQ delayed-message eklentisi ek bir bileşen olurdu. `SKIP LOCKED` ile birden çok Telemetry replikası aynı komutu iki kez göndermez ve birbirini beklemez. Süre dolumu ile geç gelen ack aynı anda olursa satır kilidi sıraya koyar: ikinci gelen birincinin sonucunu görür (`AfterExpiry`) | Boşta da 200 ms'de bir sorgu (kısmi indeks sayesinde ucuz). Yayın commit'ten önce yapılır; commit başarısız olursa komut bir kez daha gider (cihaz `commandId` ile idempotent olduğu için güvenli). Komut gecikmesi en fazla bir yoklama aralığıdır |
 | **K26** | Bölge içe aktarma dosyanın tamamını tek transaction'da değiştirir (sil + yaz); en son dosyanın SHA-256'sı `zone_imports`'ta tutulur, aynı dosya atlanır. Dosya önce tamamen doğrulanır, sonra silinir. Poligon domain sınıfında değil, `Zone`'un EF shadow property'si (`geom`) olarak Infrastructure'da durur | GBFS beslemesi her zaman tam listedir; satır bazlı birleştirme (hangi bölge değişti?) bölge kimliği olmayan bir formatta tahmine dayanırdı. Tek transaction, okuyanın yarım değişmiş bir set görmesini engeller. CLAUDE.md NTS tiplerini Infrastructure'a sınırlar; "nokta içinde mi?" sorusunu zaten PostGIS cevaplar (3.2) | Her içe aktarmada bölge ID'leri değişir; bölgeye ID ile bağlı veri (ör. ihlal kaydı) tutulursa adla ya da yeni bir kimlik alanıyla eşlenmeli. Geometriyi C#'ta okumak gerekirse `EF.Property<MultiPolygon>` kullanılır |
 | **K27** | Bölge değerlendirmesinde GPS toleransı yalnız `ride_end_allowed` için uygulanır ve "çember içinde öncelik boyaması" ile tam hesaplanır: toleranslı çemberin herhangi bir parçasında kesin değerlendirme bitişe izin veriyorsa bitiş serbesttir. Hiç bölge içe aktarılmamışsa her şey serbesttir (`not_configured`) | §9.3'teki iki kural (izinli bölgeye yakın dış nokta, yasak bölgenin kenarına yakın iç nokta) tek bir tanıma iner; "en yakın izinli bölge t metre içinde mi?" gibi kısayollar iç içe bölgelerde yanlış cevap verir (Rıhtım ortası, çevresindeki hizmet alanına mesafesi 0 olduğu için serbest görünürdü). Geometri işlemleri PostGIS'te (`geography` ile metre), sıralama mantığı domain'de kalır. GBFS'te bölge yoksa kısıt da yoktur; kural yokken her sürüşü reddetmek, içe aktarma unutulunca sistemi kilitlerdi | İki sorgu (aday bölgeler + kurallar) ve bellekte NTS `Difference`. Kenar paylaşan bölgelerde kayan nokta kırıntısı eşik (`MinOverlapAreaDeg2`) ile yok sayılır. Kural yokken serbest bırakmak riskli olduğundan `zones.evaluations{source=NotConfigured}` metriği ve uyarı logu var |
+| **K28** | Ön provizyon "bir kiralama = bir `payments` satırı" ile korunur (`rental_id` UNIQUE) ve sağlayıcıya her para hareketi `"{rentalId}:authorize"` / `"{rentalId}:release"` idempotency anahtarıyla gider. Tüketici sağlayıcıyı Inbox transaction'ının içinde çağırır; sonuç aynı transaction'da kaydedilir. Fiyat planında `vehicle_type_id` NULL = varsayılan plan | Aynı event iki kez gelirse Inbox atlar; farklı EventId ile gelirse tüketici mevcut satırı görür; ikisi aynı anda gelirse unique indeks / `xmin` ikinciyi düşürür, yeniden denemede satır görülür. Sağlayıcı cevap verdikten sonra süreç çökerse transaction geri alınır, yeniden denemede aynı anahtar aynı provizyonu döndürür: kart iki kez bloke olmaz. Araç tipi ID'leri ortama göre rastgele olduğundan seed bir tipe bağlanamaz; varsayılan plan bunu çözer | Sağlayıcı çağrısı süresince DB transaction'ı açık kalır (sahte sağlayıcıda ~200 ms; gerçek sağlayıcıda zaman aşımı kısa tutulmalı). Eşzamanlı iki kopya sağlayıcıyı iki kez çağırabilir; anahtar sayesinde etki tektir (`PaymentAuthorizationTests` bunu `ReleasesOf == 1` ile ölçer). Sağlayıcının kendi anahtar saklama süresi (gerçekte ~24 saat) bu korumanın sınırıdır |
