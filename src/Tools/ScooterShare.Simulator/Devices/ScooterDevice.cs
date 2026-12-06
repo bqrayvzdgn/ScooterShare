@@ -1,5 +1,9 @@
+using System.Buffers;
+using System.Text.Json;
+using System.Threading.Channels;
 using MQTTnet;
 using MQTTnet.Formatter;
+using MQTTnet.Packets;
 using MQTTnet.Protocol;
 using ScooterShare.Telemetry.Contracts.Devices;
 using ScooterShare.Telemetry.Contracts.Mqtt;
@@ -25,6 +29,11 @@ namespace ScooterShare.Simulator.Devices;
 /// <para>
 /// Reconnecting lives in <see cref="RunAsync"/> and nowhere else: each tick first makes sure the connection is up.
 /// </para>
+/// <para>
+/// Commands (2.7) arrive on the scooter's own <c>commands</c> topic. The session is persistent, so a command sent
+/// while the scooter is briefly offline is delivered on reconnect. Each command runs at most once
+/// (<see cref="CommandProcessor"/>) and is answered on <c>commands/ack</c> with the same <c>traceparent</c>.
+/// </para>
 /// </remarks>
 public sealed partial class ScooterDevice : IAsyncDisposable
 {
@@ -34,10 +43,18 @@ public sealed partial class ScooterDevice : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly IMqttClient _client;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly Lock _gate = new();
+    private readonly Channel<MqttApplicationMessage> _commands = Channel.CreateUnbounded<MqttApplicationMessage>(new UnboundedChannelOptions { SingleReader = true });
     private CancellationTokenSource? _runCancellation;
     private Task? _run;
+    private Task? _commandLoop;
     private long _seq;
     private bool _bootAnnounced;
+    private int _acksToDrop;
+    private int _commandsExecuted;
+    private int _heading = Random.Shared.Next(0, 360);
+    private double _speedKph;
 
     public ScooterDevice(DeviceState state, string password, ScooterDeviceOptions options, TimeProvider timeProvider, ILogger<ScooterDevice> logger)
     {
@@ -51,6 +68,14 @@ public sealed partial class ScooterDevice : IAsyncDisposable
         _timeProvider = timeProvider;
         _logger = logger;
         _client = new MqttClientFactory().CreateMqttClient();
+        _client.ApplicationMessageReceivedAsync += args =>
+        {
+            // Hand over to the command loop: publishing the ack from inside this callback would wait on the client's
+            // own receive path. The PUBACK goes out when this returns; the command is safe in memory, and if the
+            // scooter dies first, the cloud's resend brings it back.
+            _commands.Writer.TryWrite(args.ApplicationMessage);
+            return Task.CompletedTask;
+        };
     }
 
     public DeviceState State { get; }
@@ -58,6 +83,12 @@ public sealed partial class ScooterDevice : IAsyncDisposable
     public Guid VehicleId => State.VehicleId;
 
     public bool IsConnected => _client.IsConnected;
+
+    /// <summary>Commands that actually changed something on the scooter (repeats and refusals not counted).</summary>
+    public int CommandsExecuted => Volatile.Read(ref _commandsExecuted);
+
+    /// <summary>Test hook (§16 "drop this ack"): the next <paramref name="count"/> command answers are not sent.</summary>
+    public void DropNextAcks(int count) => Interlocked.Exchange(ref _acksToDrop, count);
 
     /// <summary>Starts the device loop in the background: connect, announce, then report every parked interval.</summary>
     public void Start()
@@ -69,6 +100,7 @@ public sealed partial class ScooterDevice : IAsyncDisposable
 
         _runCancellation = new CancellationTokenSource();
         _run = RunAsync(_runCancellation.Token);
+        _commandLoop = ProcessCommandsAsync(_runCancellation.Token);
     }
 
     /// <summary>
@@ -82,10 +114,12 @@ public sealed partial class ScooterDevice : IAsyncDisposable
             cancellationToken);
 
     /// <summary>Publishes one position report now.</summary>
-    public Task PublishTelemetryAsync(CancellationToken cancellationToken) =>
-        PublishAsync(
-            MqttTopics.Telemetry(VehicleId),
-            MqttPayloads.Serialize(new TelemetryPayload
+    public Task PublishTelemetryAsync(CancellationToken cancellationToken)
+    {
+        TelemetryPayload payload;
+        lock (_gate)
+        {
+            payload = new TelemetryPayload
             {
                 V = MqttPayloads.CurrentVersion,
                 Epoch = State.Epoch,
@@ -94,12 +128,15 @@ public sealed partial class ScooterDevice : IAsyncDisposable
                 Lat = State.Lat,
                 Lon = State.Lon,
                 AccM = _options.GpsAccuracyM,
-                SpeedKph = 0,
+                SpeedKph = State.Locked ? 0 : _speedKph,
+                Heading = State.Locked ? null : _heading,
                 BatteryPct = State.BatteryPct,
-                Locked = true,
-            }),
-            retain: false,
-            cancellationToken);
+                Locked = State.Locked,
+            };
+        }
+
+        return PublishAsync(MqttTopics.Telemetry(VehicleId), MqttPayloads.Serialize(payload), retain: false, cancellationToken);
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -107,6 +144,7 @@ public sealed partial class ScooterDevice : IAsyncDisposable
         {
             await _runCancellation.CancelAsync();
             await _run!;
+            await _commandLoop!;
             _runCancellation.Dispose();
         }
 
@@ -126,6 +164,7 @@ public sealed partial class ScooterDevice : IAsyncDisposable
 
         _client.Dispose();
         _connectLock.Dispose();
+        _wake.Dispose();
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
@@ -138,6 +177,11 @@ public sealed partial class ScooterDevice : IAsyncDisposable
                 try
                 {
                     await EnsureConnectedAsync(cancellationToken);
+                    if (Ride())
+                    {
+                        wait = _options.TripInterval;
+                    }
+
                     await PublishTelemetryAsync(cancellationToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -147,13 +191,155 @@ public sealed partial class ScooterDevice : IAsyncDisposable
                     wait = _options.ReconnectDelay;
                 }
 
-                await Task.Delay(wait, _timeProvider, cancellationToken);
+                await WaitForNextTickAsync(wait, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Stopping.
         }
+    }
+
+    /// <summary>Sleeps until the next report, or less if a lock change needs an immediate one.</summary>
+    private async Task WaitForNextTickAsync(TimeSpan wait, CancellationToken cancellationToken)
+    {
+        using var tick = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var delay = Task.Delay(wait, _timeProvider, tick.Token);
+        var wake = _wake.WaitAsync(tick.Token);
+        await Task.WhenAny(delay, wake);
+        await tick.CancelAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>On a trip, moves the scooter along its heading for one trip interval. Returns true while riding.</summary>
+    private bool Ride()
+    {
+        lock (_gate)
+        {
+            if (State.Locked)
+            {
+                _speedKph = 0;
+                return false;
+            }
+
+            var max = Math.Min(_options.TripMaxSpeedKph, State.MaxKph ?? int.MaxValue);
+            var min = Math.Min(_options.TripMinSpeedKph, max);
+            _speedKph = min + (Random.Shared.NextDouble() * (max - min));
+            _heading = (_heading + Random.Shared.Next(-20, 21) + 360) % 360;
+
+            var metres = _speedKph / 3.6 * _options.TripInterval.TotalSeconds;
+            var radians = _heading * Math.PI / 180;
+            State.Lat += metres * Math.Cos(radians) / MetresPerDegreeLat;
+            State.Lon += metres * Math.Sin(radians) / (MetresPerDegreeLat * Math.Cos(State.Lat * Math.PI / 180));
+            return true;
+        }
+    }
+
+    private async Task ProcessCommandsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (var message in _commands.Reader.ReadAllAsync(cancellationToken))
+            {
+                try
+                {
+                    await HandleCommandAsync(message, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    // A malformed command or a dropped link while answering: the cloud resends, and a repeat is safe.
+                    LogCommandFailed(_logger, ex, VehicleId);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Stopping.
+        }
+    }
+
+    private async Task HandleCommandAsync(MqttApplicationMessage message, CancellationToken cancellationToken)
+    {
+        CommandPayload? command;
+        try
+        {
+            command = MqttPayloads.Deserialize<CommandPayload>(message.Payload.ToArray());
+        }
+        catch (JsonException ex)
+        {
+            LogCommandFailed(_logger, ex, VehicleId);
+            return;
+        }
+
+        if (command is null)
+        {
+            return;
+        }
+
+        bool executed;
+        bool lockChanged;
+        ProcessedCommand outcome;
+        lock (_gate)
+        {
+            var wasLocked = State.Locked;
+            outcome = CommandProcessor.Process(command, State, _timeProvider.GetUtcNow(), _options.RememberedCommands, out executed);
+            lockChanged = wasLocked != State.Locked;
+        }
+
+        if (executed)
+        {
+            Interlocked.Increment(ref _commandsExecuted);
+            LogCommandExecuted(_logger, VehicleId, command.Type, command.CommandId);
+        }
+
+        if (lockChanged && _wake.CurrentCount == 0)
+        {
+            _wake.Release(); // report the new lock state now, and switch between parked and trip intervals
+        }
+
+        var drop = Volatile.Read(ref _acksToDrop) > 0
+            ? Interlocked.Decrement(ref _acksToDrop) >= 0
+            : Random.Shared.NextDouble() < _options.AckDropRate;
+        if (drop)
+        {
+            LogAckDropped(_logger, VehicleId, command.CommandId);
+            return;
+        }
+
+        if (_options.AckDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(_options.AckDelay, _timeProvider, cancellationToken);
+        }
+
+        await PublishAckAsync(outcome, message.UserProperties, cancellationToken);
+    }
+
+    private async Task PublishAckAsync(ProcessedCommand outcome, IReadOnlyCollection<MqttUserProperty>? requestProperties, CancellationToken cancellationToken)
+    {
+        var ack = new CommandAckPayload
+        {
+            V = MqttPayloads.CurrentVersion,
+            Epoch = State.Epoch,
+            Seq = NextSeq(),
+            CommandId = outcome.CommandId,
+            Result = outcome.Result,
+            Reason = outcome.Reason,
+            Ts = _timeProvider.GetUtcNow(),
+        };
+        var builder = new MqttApplicationMessageBuilder()
+            .WithTopic(MqttTopics.CommandAckFor(VehicleId))
+            .WithPayload(MqttPayloads.Serialize(ack))
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce);
+
+        // Echo the trace context so the ack joins the command's trace (§11).
+        var traceParent = requestProperties?.FirstOrDefault(p => p.Name == MqttPayloads.TraceParentProperty);
+        if (traceParent is not null)
+        {
+            builder = builder.WithUserProperty(traceParent.Name, traceParent.ValueBuffer);
+        }
+
+        await EnsureConnectedAsync(cancellationToken);
+        await _client.PublishAsync(builder.Build(), cancellationToken);
     }
 
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
@@ -178,7 +364,9 @@ public sealed partial class ScooterDevice : IAsyncDisposable
                 .WithCredentials(DeviceCredentials.Username(VehicleId), _password)
                 .WithProtocolVersion(MqttProtocolVersion.V500)
                 .WithKeepAlivePeriod(_options.KeepAlive)
-                .WithCleanStart()
+                // Persistent session: QoS 1 commands sent while the scooter is offline wait on the broker.
+                .WithCleanStart(false)
+                .WithSessionExpiryInterval((uint)_options.SessionExpiry.TotalSeconds)
                 .WithWillTopic(MqttTopics.Status(VehicleId))
                 .WithWillPayload(StatusPayloadBytes(online: false))
                 .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
@@ -190,6 +378,13 @@ public sealed partial class ScooterDevice : IAsyncDisposable
             {
                 throw new InvalidOperationException($"The broker refused scooter {VehicleId}: {result.ResultCode}.");
             }
+
+            // Repeating the subscription on a kept session is harmless; on a new session it is required.
+            await _client.SubscribeAsync(
+                new MqttClientSubscribeOptionsBuilder()
+                    .WithTopicFilter(new MqttTopicFilterBuilder().WithTopic(MqttTopics.CommandsFor(VehicleId)).WithAtLeastOnceQoS().Build())
+                    .Build(),
+                cancellationToken);
 
             await PublishStatusAsync(online: true, cancellationToken);
             if (!_bootAnnounced)
@@ -240,6 +435,8 @@ public sealed partial class ScooterDevice : IAsyncDisposable
         }
     }
 
+    private const double MetresPerDegreeLat = 111_320;
+
     private long NextSeq() => Interlocked.Increment(ref _seq);
 
     private static byte[] StatusPayloadBytes(bool online) =>
@@ -253,6 +450,15 @@ public sealed partial class ScooterDevice : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Scooter {VehicleId}: the broker refused a message to {Topic} ({ReasonCode})")]
     private static partial void LogPublishRefused(ILogger logger, Guid vehicleId, string topic, MqttClientPublishReasonCode reasonCode);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Scooter {VehicleId} ran {Type} command {CommandId}")]
+    private static partial void LogCommandExecuted(ILogger logger, Guid vehicleId, string type, Guid commandId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Scooter {VehicleId} could not handle a command")]
+    private static partial void LogCommandFailed(ILogger logger, Exception exception, Guid vehicleId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Scooter {VehicleId} drops the ack for command {CommandId} (chaos)")]
+    private static partial void LogAckDropped(ILogger logger, Guid vehicleId, Guid commandId);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Scooter {VehicleId} could not say goodbye; the broker will publish its Last Will")]
     private static partial void LogGoodbyeFailed(ILogger logger, Exception exception, Guid vehicleId);

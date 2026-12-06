@@ -24,6 +24,11 @@ public static class MqttTopics
 
     public static string CommandsFor(Guid vehicleId) => For(vehicleId, Commands);
 
+    /// <summary>Device → cloud answer to a command.</summary>
+    public const string CommandAck = "commands/ack";
+
+    public static string CommandAckFor(Guid vehicleId) => For(vehicleId, CommandAck);
+
     /// <summary><c>v1/scooters/{vehicleId}/{suffix}</c>.</summary>
     public static string For(Guid vehicleId, string suffix) =>
         string.Create(CultureInfo.InvariantCulture, $"{Root}/{vehicleId:D}/{suffix}");

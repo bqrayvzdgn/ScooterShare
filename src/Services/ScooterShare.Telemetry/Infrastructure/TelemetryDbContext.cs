@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ScooterShare.BuildingBlocks.Infrastructure.Persistence;
+using ScooterShare.Telemetry.Commands;
 using ScooterShare.Telemetry.Devices;
 
 namespace ScooterShare.Telemetry.Infrastructure;
@@ -14,9 +15,12 @@ internal sealed class TelemetryDbContext(DbContextOptions<TelemetryDbContext> op
 
     public DbSet<Device> Devices => Set<Device>();
 
+    public DbSet<DeviceCommand> DeviceCommands => Set<DeviceCommand>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfiguration(new DeviceConfiguration());
+        modelBuilder.ApplyConfiguration(new DeviceCommandConfiguration());
     }
 }

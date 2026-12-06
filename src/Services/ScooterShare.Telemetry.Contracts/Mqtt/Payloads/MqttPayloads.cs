@@ -19,6 +19,9 @@ public static class MqttPayloads
 
     /// <exception cref="JsonException">The bytes are not valid JSON for <typeparamref name="T"/>.</exception>
     public static T? Deserialize<T>(ReadOnlySpan<byte> utf8Json) => JsonSerializer.Deserialize<T>(utf8Json, JsonOptions);
+
+    /// <summary>The MQTT 5 user property that carries the W3C trace context of a command and its ack (§11).</summary>
+    public const string TraceParentProperty = "traceparent";
 }
 
 /// <summary>
@@ -30,4 +33,6 @@ public static class MqttPayloads
 [JsonSerializable(typeof(TelemetryPayload))]
 [JsonSerializable(typeof(StatusPayload))]
 [JsonSerializable(typeof(DeviceEventPayload))]
+[JsonSerializable(typeof(CommandPayload))]
+[JsonSerializable(typeof(CommandAckPayload))]
 internal sealed partial class MqttJsonContext : JsonSerializerContext;

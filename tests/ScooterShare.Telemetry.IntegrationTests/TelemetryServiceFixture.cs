@@ -92,6 +92,10 @@ public sealed class TelemetryServiceFixture : WebApplicationFactory<Program>, IA
         builder.UseSetting("Mqtt:ServicePassword", ServicePassword);
         builder.UseSetting("Devices:ProvisioningSecret", ProvisioningSecret);
 
+        // Short command timings so resend and expiry happen within a test's patience (production: 3 s, 200 ms).
+        builder.UseSetting("Telemetry:Commands:ResendInterval", "00:00:00.300");
+        builder.UseSetting("Telemetry:Commands:PollInterval", "00:00:00.050");
+
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<ConsumedCounter>();
