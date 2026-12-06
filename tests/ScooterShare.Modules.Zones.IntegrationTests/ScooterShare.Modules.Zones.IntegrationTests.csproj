@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Starts the real API host in memory (WebApplicationFactory): migrations and DI run exactly like production. -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bootstrapper\ScooterShare.Api\ScooterShare.Api.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Zones\ScooterShare.Modules.Zones\ScooterShare.Modules.Zones.csproj" />
+    <ProjectReference Include="..\ScooterShare.TestInfrastructure\ScooterShare.TestInfrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

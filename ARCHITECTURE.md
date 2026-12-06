@@ -50,7 +50,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, 2.2, 2.3, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile), `SimulatorMessagesTests` (retained status, LWT, `FakeTimeProvider` ile periyodik rapor), `TelemetryIngestionTests` (dört gerçek konteyner birlikte: Mosquitto → PostgreSQL + Redis + RabbitMQ; kalıcı oturumdan yeniden teslim) | Kısmen |
 | **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DeviceCommandGatewayTests` (aynı komut iki kez gelir → bir kez teslim; kayıp ack → yeniden gönderme, cihazda tek çalışma; cevapsız komut → `DeviceCommandExpired`; `FOR UPDATE SKIP LOCKED` dispatcher), `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
 | **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `MqttAclTests` (cihaz başka cihazın topic'ine yazınca `NotAuthorized`), `AuthorizationTests` | Kısmen |
-| **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `TelemetryIngestionTests` (günlük partition'lı `telemetry_points`, satırın gün partition'ına düştüğü `tableoid` ile doğrulanır; `telemetry.*` metrikleri), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
+| **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `ZoneImportTests` (GBFS bölgeleri `geometry(MultiPolygon,4326)`'e; `ST_Covers` ile boylam/enlem sırası kontrolü; `EXPLAIN` planında GiST indeksi `ix_zones_geom`), `TelemetryIngestionTests` (günlük partition'lı `telemetry_points`, satırın gün partition'ına düştüğü `tableoid` ile doğrulanır; `telemetry.*` metrikleri), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
 | **Mimari** — DDD | Modül = bounded context; aggregate, değer nesnesi, strongly-typed ID, domain event, durum makinesi aggregate içinde; `Result` ile iş kuralı | 0.4, 1.2, 1.3, 4.2–4.4 | `Vehicle`, `Rental`, `VehicleStateMachineTests` | Kısmen |
 | **Altyapı** — Docker, CI/CD, Terraform, Kubernetes | Docker Compose ile yerel ortam; GitHub Actions CI; üretim imajları + imaj taraması; Helm chart; Terraform ile küme ve altyapı; CI'dan Kubernetes'e otomatik dağıtım | 0.2, 0.6, Faz 7 | `deploy/`, `.github/workflows/`, `infra/terraform/`, `deploy/helm/` | Kısmen |
 
@@ -258,6 +258,14 @@ kurallar = noktayı içeren bölgeler (ST_Covers, GiST indeksli)
            → priority'ye göre sırala
 ilk eşleşen kural geçerlidir; hiçbiri yoksa global_rules
 ```
+
+**İçe aktarma (3.1, K26):** Bölgeler bir GBFS v3.0 `geofencing_zones.json` dosyasından yüklenir (`ZoneImporter`). Dosyada geçerli olan şeyler:
+- **Sıra anlamlıdır.** Bölgenin dosyadaki sırası `priority` olur (0'dan başlar). Bölge içindeki `rules` dizisinin sırası `position` olarak saklanır: aynı bölgede bir araç tipine birden çok kural uyarsa **dizide önce gelen** geçerlidir (GBFS). `global_rules` da aynı şekilde sıralıdır.
+- **`name`** GBFS v3'te çeviri dizisidir (`[{text, language}]`); ilk çeviri `name` + `name_language` olarak saklanır. `name` yoksa `zone-<sıra>` ve `und` yazılır.
+- **`start` / `end`** → `valid_from` / `valid_to`. Süresi dışındaki bölge değerlendirmeye katılmaz (GBFS).
+- **Doğrulama:** Geometri yalnızca `MultiPolygon`; halkalar kapalı, en az 4 nokta, koordinatlar `[boylam, enlem]` aralığında, poligon geçerli (kendini kesen reddedilir). Üç `ride_*_allowed` alanı zorunlu, `maximum_speed_kph ≥ 0`, `vehicle_type_ids` bizim araç tipi UUID'lerimiz. `global_rules` zorunlu ve en az bir kuralı **tüm araç tiplerine** uygulanmalı (`vehicle_type_ids` yok). GBFS "global_rules tüm tipleri kapsamalı" der; Zones araç tiplerini bilmediği için bunun denetlenebilir hali budur.
+- Tek hata bütün dosyayı reddeder (`zones.invalid_feed`, `zones.invalid_geometry`), mevcut bölgelere dokunulmaz.
+- Örnek dosya `Seeding/kadikoy-geofencing-zones.json` (Rıhtım yaya bölgesi, Moda yavaş bölge, Yoğurtçu Parkı, Kadıköy hizmet alanı; temsili dikdörtgenler). `Zones:Seed:Enabled` açıksa (yalnız Development) açılışta yüklenir.
 
 Ayrıca yol haritasının sonunda `GET /gbfs/v3/geofencing_zones.json` ve `GET /gbfs/v3/vehicle_status.json` uç noktalarını yayınlayacağız: verimizin standartla uyumlu olduğunu dışarıya göstermenin en net yolu.
 
@@ -564,14 +572,16 @@ vehicle_state_history   (id PK, vehicle_id, from_state, to_state, event_type, oc
 
 ### `zones`
 ```
-zones        (id PK, name, priority int, geom geometry(MultiPolygon,4326) [GiST indeks],
-              valid_from, valid_to NULL, is_active)
-zone_rules   (id PK, zone_id, vehicle_type_ids uuid[] NULL (NULL = hepsi),
-              ride_start_allowed, ride_end_allowed, ride_through_allowed,
-              maximum_speed_kph NULL, station_parking)
-global_rules (id PK, vehicle_type_ids uuid[] NULL, ride_start_allowed, ride_end_allowed,
-              ride_through_allowed, maximum_speed_kph NULL)
+zones        (id PK, name, name_language, priority int, geom geometry(MultiPolygon,4326) [GiST: ix_zones_geom],
+              valid_from NULL, valid_to NULL)
+zone_rules   (id PK, zone_id FK → zones ON DELETE CASCADE, position int, UNIQUE(zone_id, position),
+              vehicle_type_ids uuid[] ('{}' = hepsi), ride_start_allowed, ride_end_allowed,
+              ride_through_allowed, maximum_speed_kph NULL, station_parking)
+global_rules (id PK, position int UNIQUE, vehicle_type_ids uuid[] ('{}' = hepsi), ride_start_allowed,
+              ride_end_allowed, ride_through_allowed, maximum_speed_kph NULL, station_parking)
+zone_imports (id PK, sha256 char(64), imported_at, zone_count)
 ```
+3.1 ile gelir. `is_active` yerine geçerlilik `valid_from`/`valid_to` ile ifade edilir (GBFS `start`/`end`). `position` kural sırasını korur (§6). "Tüm tipler" `NULL` yerine boş dizi: EF Core listeyi boş dizi olarak eşler ve "NULL mı, boş mu?" ikiliği ortadan kalkar. `zone_imports` en son yüklenen dosyanın SHA-256'sını tutar, aynı dosya ikinci kez yüklenmez (K26). Poligon domain sınıfında yoktur; EF shadow property olarak yalnız Infrastructure'da eşlenir (K26).
 `geometry(…, 4326)` + GiST indeks "içinde mi?" sorguları için; metre cinsinden mesafe gerektiğinde `::geography`'ye dönüştürülür.
 
 ### `rentals`
@@ -836,7 +846,13 @@ E-scooter-sharing/
 │   │   │       ├── Infrastructure/    # FleetDbContext, konfigürasyonlar, Migrations/, Redis
 │   │   │       ├── FleetModuleApi.cs  # IFleetModuleApi implementasyonu (internal)
 │   │   │       └── FleetModule.cs     # AddFleetModule / MapFleetEndpoints (tek public tip)
-│   │   ├── Zones/       (aynı yapı)
+│   │   ├── Zones/
+│   │   │   └── ScooterShare.Modules.Zones/   # .Contracts 3.2 ile (IZonesModuleApi)
+│   │   │       ├── Domain/        # Zone, ZoneRule, GlobalRule, GeofencingRule (NTS tipi yok)
+│   │   │       ├── Import/        # GBFS DTO'ları, GbfsGeofencingParser, ZoneImporter
+│   │   │       ├── Infrastructure/ # ZonesDbContext, konfigürasyonlar (geom shadow property), Migrations/
+│   │   │       ├── Seeding/       # kadikoy-geofencing-zones.json (gömülü kaynak), ZonesSeedService
+│   │   │       └── ZonesModule.cs
 │   │   ├── Rentals/     (aynı yapı)
 │   │   ├── Billing/     (aynı yapı)
 │   │   └── Notifications/ (aynı yapı)
@@ -1027,3 +1043,4 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K23** | Simülatör hangi scooter'ları oynayacağını Telemetry'nin `GET /devices` ucundan öğrenir | Seed araç ID'leri rastgele (UUIDv7); simülatör monolite veya veritabanına bağlanamaz (yalnızca `Telemetry.Contracts`, mimari testle korunur). Listeyi zaten tutan tek yer Telemetry'nin `devices` tablosu. Liste sır içermez: şifre yalnızca provisioning sırrıyla türetilir | Telemetry'de kimlik doğrulamasız bir iç uç; üretimde iç ağda kalmalı. Yeni araç en geç bir keşif aralığı (30 sn) sonra simüle edilir |
 | **K24** | Telemetri mesajlarının MQTT ack'i (PUBACK) **elle**, toplu yazmanın PostgreSQL commit'inden sonra gönderilir; alım bağlantısı kalıcı oturum (`CleanStart=false`, `SessionExpiry` 1 sa) ve `$share/telemetry/...` aboneliği kullanır | Otomatik ack'te mesaj, işlenmeden önce broker'dan silinir; süreç tam o anda ölürse mesaj kaybolur. Commit sonrası ack ile çökme yalnızca tekrar üretir, onu da tablonun birincil anahtarı (`ON CONFLICT DO NOTHING`) yutar. Kalıcı oturum sayesinde Telemetry kapalıyken (deploy, çökme) gelen QoS 1 mesajlar broker'da bekler (`TelemetryIngestionTests.Ingest_WhenServiceWasDown_...`). MQTT 5 PUBACK'leri geliş sırasıyla ister; bu yüzden geçersiz mesajlar da kuyruktan geçer ve sırası gelince ack'lenir | Ack'ler bir parti (en fazla `BatchSize`) gecikir; broker'ın uçuştaki mesaj sınırı (`max_inflight_messages`) alım hızını sınırlar. Kuyruk dolarsa alım döngüsü bekler (geri basınç). Abonelik kurulmadan cihazın yayını broker'da `NoMatchingSubscribers` ile düşer; `/health`'teki `mqtt-ingestion` kontrolü abonelik kurulana kadar sağlıksız döner (hazır olma sondası buna bakmalı). Veritabanı uzun süre yoksa mesajlar broker'da birikir; oturum süresi (1 sa) aşılırsa kaybolur |
 | **K25** | Komut geçidi veritabanı tabanlıdır: `device_commands` satırı hem iş listesi hem durumdur; `CommandDispatcher` her `PollInterval`'da (200 ms) vadesi gelen satırları `FOR UPDATE SKIP LOCKED` ile kilitler, yayınlar / yeniden yayınlar / süresini doldurur. Ack işleyicisi aynı satırı `FOR UPDATE` ile kilitler | Bellek içi zamanlayıcı yeniden başlatmada komutları kaybederdi; RabbitMQ delayed-message eklentisi ek bir bileşen olurdu. `SKIP LOCKED` ile birden çok Telemetry replikası aynı komutu iki kez göndermez ve birbirini beklemez. Süre dolumu ile geç gelen ack aynı anda olursa satır kilidi sıraya koyar: ikinci gelen birincinin sonucunu görür (`AfterExpiry`) | Boşta da 200 ms'de bir sorgu (kısmi indeks sayesinde ucuz). Yayın commit'ten önce yapılır; commit başarısız olursa komut bir kez daha gider (cihaz `commandId` ile idempotent olduğu için güvenli). Komut gecikmesi en fazla bir yoklama aralığıdır |
+| **K26** | Bölge içe aktarma dosyanın tamamını tek transaction'da değiştirir (sil + yaz); en son dosyanın SHA-256'sı `zone_imports`'ta tutulur, aynı dosya atlanır. Dosya önce tamamen doğrulanır, sonra silinir. Poligon domain sınıfında değil, `Zone`'un EF shadow property'si (`geom`) olarak Infrastructure'da durur | GBFS beslemesi her zaman tam listedir; satır bazlı birleştirme (hangi bölge değişti?) bölge kimliği olmayan bir formatta tahmine dayanırdı. Tek transaction, okuyanın yarım değişmiş bir set görmesini engeller. CLAUDE.md NTS tiplerini Infrastructure'a sınırlar; "nokta içinde mi?" sorusunu zaten PostGIS cevaplar (3.2) | Her içe aktarmada bölge ID'leri değişir; bölgeye ID ile bağlı veri (ör. ihlal kaydı) tutulursa adla ya da yeni bir kimlik alanıyla eşlenmeli. Geometriyi C#'ta okumak gerekirse `EF.Property<MultiPolygon>` kullanılır |
