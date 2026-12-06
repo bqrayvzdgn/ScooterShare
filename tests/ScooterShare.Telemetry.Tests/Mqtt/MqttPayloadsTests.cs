@@ -63,4 +63,45 @@ public sealed class MqttPayloadsTests
         status.ShouldNotBeNull();
         status.Online.ShouldBeFalse();
     }
+
+    [Fact]
+    public void Serialize_CommandPayload_UsesTheFieldNamesOfTheSpec()
+    {
+        // Arrange
+        var issuedAt = new DateTimeOffset(2026, 11, 25, 13, 44, 10, TimeSpan.Zero);
+        var payload = new CommandPayload
+        {
+            V = MqttPayloads.CurrentVersion,
+            CommandId = Guid.CreateVersion7(),
+            Type = "set_speed_limit",
+            Args = new CommandArgs { MaxKph = 10 },
+            IssuedAt = issuedAt,
+            ExpiresAt = issuedAt.AddSeconds(15),
+            TtlSeconds = 15,
+        };
+
+        // Act
+        using var json = JsonDocument.Parse(MqttPayloads.Serialize(payload));
+
+        // Assert
+        json.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
+            ["v", "commandId", "type", "args", "issuedAt", "expiresAt", "ttlSeconds"],
+            ignoreOrder: true);
+        json.RootElement.GetProperty("args").GetProperty("maxKph").GetInt32().ShouldBe(10);
+    }
+
+    [Fact]
+    public void Deserialize_CommandAckFromDevice_ReadsTheSpecExample()
+    {
+        // Act: the §11 example
+        var ack = MqttPayloads.Deserialize<CommandAckPayload>(
+            """{"v":1,"epoch":42,"seq":18735,"commandId":"0193a8f2-0000-7000-8000-000000000001","result":"rejected","reason":"expired","ts":"2026-11-25T13:44:10.840Z"}"""u8);
+
+        // Assert
+        ack.ShouldNotBeNull();
+        ack.Seq.ShouldBe(18735);
+        ack.CommandId.ShouldBe(Guid.Parse("0193a8f2-0000-7000-8000-000000000001"));
+        ack.Result.ShouldBe("rejected");
+        ack.Reason.ShouldBe("expired");
+    }
 }

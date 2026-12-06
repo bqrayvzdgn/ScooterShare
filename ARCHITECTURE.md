@@ -48,7 +48,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | Alan | Projede nasıl kanıtlanır | Adımlar | Kanıt (test / dosya) | Durum |
 |---|---|---|---|---|
 | **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, 2.2, 2.3, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile), `SimulatorMessagesTests` (retained status, LWT, `FakeTimeProvider` ile periyodik rapor), `TelemetryIngestionTests` (dört gerçek konteyner birlikte: Mosquitto → PostgreSQL + Redis + RabbitMQ; kalıcı oturumdan yeniden teslim) | Kısmen |
-| **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
+| **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DeviceCommandGatewayTests` (aynı komut iki kez gelir → bir kez teslim; kayıp ack → yeniden gönderme, cihazda tek çalışma; cevapsız komut → `DeviceCommandExpired`; `FOR UPDATE SKIP LOCKED` dispatcher), `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
 | **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `MqttAclTests` (cihaz başka cihazın topic'ine yazınca `NotAuthorized`), `AuthorizationTests` | Kısmen |
 | **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `TelemetryIngestionTests` (günlük partition'lı `telemetry_points`, satırın gün partition'ına düştüğü `tableoid` ile doğrulanır; `telemetry.*` metrikleri), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
 | **Mimari** — DDD | Modül = bounded context; aggregate, değer nesnesi, strongly-typed ID, domain event, durum makinesi aggregate içinde; `Result` ile iş kuralı | 0.4, 1.2, 1.3, 4.2–4.4 | `Vehicle`, `Rental`, `VehicleStateMachineTests` | Kısmen |
@@ -75,7 +75,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | Önbellek / yakındaki araçlar | Redis 7 (GEO komutları), StackExchange.Redis | Kullanımda (1.4) |
 | Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** | Kullanımda |
 | Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) | Kullanımda |
-| Cihaz iletişimi | MQTT 5 — Mosquitto **2.1** (broker, Dynamic Security eklentisi, K21) + MQTTnet 5 (istemci) | Kullanımda (2.1: kimlik doğrulama, ACL, cihaz kullanıcısı üretimi; 2.2: simülatör; 2.3: alım hattı — shared subscription, kalıcı oturum, manuel ack K24); komut geçidi planlı (2.7) |
+| Cihaz iletişimi | MQTT 5 — Mosquitto **2.1** (broker, Dynamic Security eklentisi, K21) + MQTTnet 5 (istemci) | Kullanımda (2.1: kimlik doğrulama, ACL, cihaz kullanıcısı üretimi; 2.2: simülatör; 2.3: alım hattı — shared subscription, kalıcı oturum, manuel ack K24; 2.7: komut geçidi — yeniden gönderme, süre dolumu, user property ile trace) |
 | Sektör standartları | MDS 2.0 (araç durumları), GBFS v3 (bölgeler, `vehicle_status`) | MDS kullanımda (1.3); GBFS planlı (3.1, 6.1) |
 | E-posta (geliştirme) | Mailpit | Konteyner kullanımda; gönderim planlı (5.1) |
 | Gözlemlenebilirlik | OpenTelemetry (trace, metrik, log) → .NET Aspire Dashboard (geliştirme) | Kullanımda; MQTT üzerinden trace planlı (5.2) |
@@ -289,11 +289,11 @@ Tüm eventler ilgili modülün `.Contracts` projesindedir, `IIntegrationEvent`'t
 | Telemetry | `VehicleBatteryChanged` | VehicleId, BatteryPct | Fleet (eşik altı → `non_operational`) |
 | Telemetry | `VehicleCommunicationLost` | VehicleId, LastSeenAt, Source (`lwt`/`heartbeat`) | Fleet, Rentals, Notifications |
 | Telemetry | `VehicleCommunicationRestored` | VehicleId, At, BackfilledPoints | Fleet, Rentals |
-| Telemetry | `DeviceCommandAcknowledged` | CommandId, VehicleId, Type, Result (`ok`/`rejected`), DeviceTs | Rentals |
-| Telemetry | `DeviceCommandExpired` | CommandId, VehicleId, Type | Rentals |
-| *Her modül* → Telemetry | `DeviceCommandRequested` | CommandId, VehicleId, Type (`unlock`/`lock`/`set_speed_limit`/`beep`), Payload, ExpiresAt, CorrelationId | Telemetry (komut geçidi) |
+| Telemetry | `DeviceCommandAcknowledged` | CommandId, VehicleId, Type, Result (`ok`/`rejected`), Reason, DeviceTs, AfterExpiry, CorrelationId | Rentals |
+| Telemetry | `DeviceCommandExpired` | CommandId, VehicleId, Type, Attempts, CorrelationId | Rentals |
+| *Her modül* → Telemetry | `DeviceCommandRequested` | CommandId, VehicleId, Type (`unlock`/`lock`/`set_speed_limit`/`beep`), MaxKph (yalnızca `set_speed_limit`), ExpiresAt, CorrelationId | Telemetry (komut geçidi) |
 
-> **Not:** `DeviceCommandRequested` bir komuttur (emir kipinde olması beklenir) ama RabbitMQ üzerinde tek alıcıya giden bir mesaj olarak `Telemetry.Contracts`'ta tanımlıdır. Göndereni `Rentals` (unlock/lock) ve `Zones` (set_speed_limit) olabilir.
+> **Not:** `DeviceCommandRequested` bir komuttur (emir kipinde olması beklenir) ama RabbitMQ üzerinde tek alıcıya giden bir mesaj olarak `Telemetry.Contracts`'ta tanımlıdır. Göndereni `Rentals` (unlock/lock) ve `Zones` (set_speed_limit) olabilir. 2.7'de genel `Payload` yerine tipli `MaxKph` alanı seçildi (tek argümanlı tek komut var; yeni argüman alan olarak eklenir). `AfterExpiry`, ack'in `DeviceCommandExpired`'dan sonra geldiğini söyler (Rentals 9.2.6'daki telafiyi buna göre yapar); `CorrelationId` gönderenin iş kimliğini (kiralama) geri taşır.
 
 Telemetri servisi monolite **ham** telemetri göndermez. `VehiclePositionChanged` sadece filtrelenmiş konum için ve kısıtlanarak (throttle) gönderilir: yolculukta en fazla 5 saniyede bir, park halindeyken sadece anlamlı bir hareket (>25 m) olduğunda. Ayrıca aracın ilk konumu ve kilit durumu değiştiğinde (`locked` ↔ yolculuk) hemen gönderilir. Eşikler `Telemetry:Ingestion` ayarlarında (`TripPublishInterval`, `ParkedMoveThresholdM`); karar `Device.RecordTelemetry` içinde (`DeviceTests`). `BatteryPct` 2.3'te eklendi: Fleet `ReportLocation` konum ve bataryayı birlikte ister; eşik mantıklı `VehicleBatteryChanged` M2'de. Fleet tarafında `VehiclePositionChangedConsumer` aracın satırını günceller (eski `DeviceTs` yok sayılır) ve GEO setini yeniden yansıtır.
 
@@ -436,7 +436,7 @@ CREATE UNIQUE INDEX ux_rentals_open_user
 
 1. **Her komutun bir kimliği ve son kullanma zamanı var.** `commandId` (UUIDv7) ve `expiresAt` (şimdi + 15 sn) MQTT payload'ında gider.
 2. **Cihaz komutları idempotent işler:** Aynı `commandId` ikinci kez gelirse tekrar çalıştırmaz, önceki sonucu tekrar ack'ler. `expiresAt` geçmiş bir komutu çalıştırmaz, `rejected: expired` ack'i döner. (Simülatör bu davranışı uygular; gerçek cihaz firmware'i için sözleşme budur.)
-3. **Telemetry yeniden gönderir:** Ack gelmezse komut geçidi aynı `commandId` ile 3 sn arayla en fazla 3 kez tekrar yayınlar (cihaz tarafı idempotent olduğu için güvenli). `expiresAt` dolunca `DeviceCommandExpired` yayınlar.
+3. **Telemetry yeniden gönderir:** Ack gelmezse komut geçidi aynı `commandId` ile 3 sn arayla en fazla 3 kez tekrar yayınlar (cihaz tarafı idempotent olduğu için güvenli). `expiresAt` dolunca `DeviceCommandExpired` yayınlar. (2.7: `CommandDispatcher`, K25; aralık ve sayı `Telemetry:Commands` ayarlarında; `DeviceCommandTests`, `DeviceCommandGatewayTests`.)
 4. **Rentals zaman aşımının sahibidir:** `rentals.rentals.unlock_deadline` sütunu. `UnlockTimeoutSweeper` (hosted service) her saniye şunu çalıştırır:
    ```sql
    SELECT id FROM rentals.rentals
@@ -621,11 +621,13 @@ telemetry_points   (vehicle_id, epoch, seq, device_ts, received_at,
                     battery_pct, locked bool, flags smallint,
                     PRIMARY KEY (vehicle_id, epoch, seq, device_ts))
                    PARTITION BY RANGE (device_ts) — günlük partition
-device_commands    (command_id PK, vehicle_id, type, payload jsonb, status, attempts,
-                    created_at, last_sent_at, expires_at, acked_at NULL, result NULL,
-                    correlation_id, traceparent)
+device_commands    (command_id PK, vehicle_id, type, max_kph NULL,
+                    status 'pending'|'sent'|'acknowledged'|'expired', attempts,
+                    created_at, expires_at, next_attempt_at, last_sent_at NULL,
+                    acked_at NULL, result NULL, reason NULL, correlation_id NULL,
+                    trace_parent NULL, xmin)
 ```
-`devices` 2.1 ile gelir; 2.3 `last_epoch`/`last_seq` (2.4'ten öne çekildi), throttle için son yayınlanan konum (`last_reported_lat/lon/at/locked`) ve `xmin` ekler. `telemetry_points` EF varlığı değildir: migration'da elle SQL ile yazılır, toplu ekleme tek `INSERT ... SELECT FROM unnest(@diziler)` ile yapılır. Partition'ları `telemetry.ensure_daily_partition(day)` fonksiyonu açar (DDL parametre alamadığı için ad `format('%I')` ile güvenle kurulur); `TelemetryPartitionMaintenance` açılışta (alım başlamadan önce) ve saatte bir dünden 7 gün sonrasına kadar çağırır. Partition'ı olmayan günün satırı `telemetry_points_default`'a düşer, ekleme hata vermez. Şifre ya da şifre hash'i tutulmaz: şifre araç ID'sinden türetilir, hash'i broker kendi Dynamic Security dosyasında saklar (K21). `telemetry_points` için günlük partition, eski verinin `DROP PARTITION` ile ucuzca silinmesini sağlar. (PostgreSQL'de partition'lı tabloda birincil anahtar partition anahtarını içermek zorundadır; bu yüzden `device_ts` anahtarda.)
+`devices` 2.1 ile gelir; 2.3 `last_epoch`/`last_seq` (2.4'ten öne çekildi), throttle için son yayınlanan konum (`last_reported_lat/lon/at/locked`) ve `xmin` ekler. `telemetry_points` EF varlığı değildir: migration'da elle SQL ile yazılır, toplu ekleme tek `INSERT ... SELECT FROM unnest(@diziler)` ile yapılır. Partition'ları `telemetry.ensure_daily_partition(day)` fonksiyonu açar (DDL parametre alamadığı için ad `format('%I')` ile güvenle kurulur); `TelemetryPartitionMaintenance` açılışta (alım başlamadan önce) ve saatte bir dünden 7 gün sonrasına kadar çağırır. Partition'ı olmayan günün satırı `telemetry_points_default`'a düşer, ekleme hata vermez. `device_commands` 2.7 ile gelir: komut geçidinin hafızasıdır; `next_attempt_at` üzerinde yalnızca açık (`pending`/`sent`) komutları içeren kısmi indeks, dispatcher sorgusunu küçük tutar. Şifre ya da şifre hash'i tutulmaz: şifre araç ID'sinden türetilir, hash'i broker kendi Dynamic Security dosyasında saklar (K21). `telemetry_points` için günlük partition, eski verinin `DROP PARTITION` ile ucuzca silinmesini sağlar. (PostgreSQL'de partition'lı tabloda birincil anahtar partition anahtarını içermek zorundadır; bu yüzden `device_ts` anahtarda.)
 
 ---
 
@@ -662,7 +664,9 @@ $share/telemetry/v1/scooters/+/commands/ack
 
 Mosquitto **2.1** gerekir: `%u` deseni Dynamic Security'de 2.1 ile geldi; `eclipse-mosquitto:2` etiketi hâlâ 2.0.x'tir. (Üretim notu: mTLS ile cihaz sertifikası; burada kapsam dışı.)
 
-**Trace yayılımı:** MQTT 5'in **user properties** özelliğiyle komutlara `traceparent` eklenir, cihaz ack'te aynısını geri döner. Böylece "HTTP isteği → RabbitMQ → MQTT → cihaz → ack" tek bir trace olur.
+**Trace yayılımı:** MQTT 5'in **user properties** özelliğiyle komutlara `traceparent` eklenir, cihaz ack'te aynısını geri döner. Böylece "HTTP isteği → RabbitMQ → MQTT → cihaz → ack" tek bir trace olur. Uygulama (2.7): `DeviceCommandRequestedConsumer` MassTransit'in tüketim aktivitesinin kimliğini `device_commands.trace_parent`'a yazar; `CommandGateway` her yayında bu bağlamdan bir `command publish` (Producer) aktivitesi açıp onun `traceparent`'ını user property olarak ekler; simülatör aynı property'yi ack'e kopyalar; `CommandAckListener` ondan `command ack` (Consumer) aktivitesini başlatır.
+
+**Komut geçidi (2.7):** Komutlar `v1/scooters/{id}/commands`'a QoS 1 ile gider; cevaplar `$share/telemetry/v1/scooters/+/commands/ack` aboneliğinden gelir. Ayrı bir bağlantı (`Telemetry:Commands:ClientId`) ve kalıcı oturum kullanılır; cihaz da kendi `commands` aboneliğini kalıcı oturumla açar, böylece kısa bir kopukluk sırasında yayınlanan komut yeniden bağlanınca teslim edilir. Ack, `commandId` ile eşleşir **ve** topic'teki araç komutun aracı olmalıdır; değilse reddedilir (`telemetry.commands.acks{outcome=VehicleMismatch}`).
 
 ### Örnek payload'lar
 
@@ -844,16 +848,17 @@ E-scooter-sharing/
 │   │   │   ├── Provisioning/                    # broker rolleri (ACL), cihaz kullanıcısı üretimi
 │   │   │   ├── IntegrationEventHandlers/        # VehicleRegisteredConsumer; Contracts/ altında monolit eventlerinin kopyaları (K22)
 │   │   │   ├── Ingestion/                       # 2.3: $share abonelik → doğrulama → sınırlı kuyruk → toplu yazıcı (PG + Outbox) → Redis → MQTT ack (K24)
-│   │   │   ├── Commands/                        # komut geçidi, yeniden gönderme, süre dolumu
+│   │   │   ├── Commands/                        # 2.7: DeviceCommand, CommandDispatcher (SKIP LOCKED, yeniden gönderme, süre dolumu), CommandGateway, CommandAckListener
 │   │   │   ├── Connectivity/                    # LWT + heartbeat watchdog
 │   │   │   └── Infrastructure/                  # TelemetryDbContext, Migrations/, TelemetryPartitionMaintenance; (2.4) Redis Lua script'leri
 │   │   └── ScooterShare.Telemetry.Contracts/    # Telemetry eventleri + DeviceCommandRequested + MQTT payload DTO'ları
 │   │
 │   └── Tools/
 │       └── ScooterShare.Simulator/              # Küçük host (yalnızca /health); sadece Telemetry.Contracts'a referans verir
-│           ├── Devices/ScooterDevice.cs         # Tek sanal cihaz: bağlanma, LWT, retained status, telemetri (testlerde de kullanılır)
+│           ├── Devices/ScooterDevice.cs         # Tek sanal cihaz: bağlanma, LWT, retained status, telemetri, komutlar + yolculuk (testlerde de kullanılır)
+│           ├── Devices/CommandProcessor.cs      # 2.7: komut kuralları — aynı commandId bir kez çalışır, süresi geçmişse `rejected: expired`
 │           ├── Simulation/                      # Cihaz keşfi (GET /devices), cihaz başına kalıcı durum (epoch, konum)
-│           ├── Behaviors/                       # (2.7+) Hareket, GPS gürültüsü, kaos (kopma, tekrar, sırasızlık, ack kaybı)
+│           ├── Behaviors/                       # (2.4+) GPS gürültüsü, kaos (kopma, tekrar, sırasızlık)
 │           └── appsettings.json                 # cihaz sayısı, başlangıç alanı, aralıklar, kaos oranları
 │
 └── tests/
@@ -875,9 +880,9 @@ E-scooter-sharing/
 - Yeni bir scooter'ı başlangıç alanında (varsayılan: Kadıköy merkezli 1,5 km'lik daire) rastgele bir konuma park eder.
 - Cihaz başına durum (`epoch` sayacı, konum, batarya) bir JSON dosyasında kalıcıdır (compose'da `simstate` volume'ü); her açılışta `epoch` 1 artar, böylece yeniden başlatma sonrası mesajlar eski sayılmaz (9.5).
 - Bağlanırken `status` topic'ine retained `{"online":false}` LWT'si bırakır, bağlanınca retained `{"online":true}` ve bir `boot` olayı yayınlar, parkta 30 sn'de bir telemetri gönderir. Kapanırken kendisi `online:false` yayınlar (temiz DISCONNECT LWT'yi tetiklemez).
-- `unlock` gelince yolculuk moduna geçer, rastgele bir rota boyunca 10-20 km/s hızla hareket eder; `set_speed_limit`'e uyar; `lock` ile durur.
-- Kaos ayarları (`appsettings.json` ya da komut satırı): `AckDropRate`, `AckDelayMs`, `DuplicateRate`, `ReorderRate`, `DisconnectRate`, `GpsNoiseM`, `GpsSpikeRate`. Böylece her zor problem demo sırasında canlı tetiklenebilir.
-- `ScooterDevice` sınıfı uçtan uca testlerde de kullanılır: test kodu sanal cihazı doğrudan kontrol eder ("bu ack'i düşür").
+- `unlock` gelince yolculuk moduna geçer, rastgele bir rota boyunca 10-20 km/s hızla hareket eder ve 2 sn'de bir telemetri gönderir (kilit değişince raporu hemen gönderir); `set_speed_limit`'e uyar; `lock` ile durur. Komutları idempotent işler: son `RememberedCommands` (100) komutun cevabını durum dosyasında tutar, tekrar geleni çalıştırmadan aynı cevapla ack'ler (2.7).
+- Kaos ayarları (`appsettings.json` ya da komut satırı): `AckDropRate`, `AckDelay` (2.7'de var), `DuplicateRate`, `ReorderRate`, `DisconnectRate`, `GpsNoiseM`, `GpsSpikeRate`. Böylece her zor problem demo sırasında canlı tetiklenebilir.
+- `ScooterDevice` sınıfı uçtan uca testlerde de kullanılır: test kodu sanal cihazı doğrudan kontrol eder ("bu ack'i düşür": `DropNextAcks(n)`).
 
 ---
 
@@ -1021,3 +1026,4 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K22** | Telemetry, monolit eventlerini kendi kopyalarıyla alır: kopya `public`'tir ve yayıncının adlarını taşır (`[EntityName]` + `[MessageUrn]`, ör. `ScooterShare.Modules.Fleet.Contracts:VehicleRegistered`) | Telemetry monolitin hiçbir projesine (başka modülün `.Contracts`'ı dahil) referans veremez; MassTransit CLR tipine değil exchange adına ve mesaj URN'üne bakar. Kopya `public` olmalı: MassTransit public olmayan mesaj tipini geçici sayar ve exchange'i `durable=false` açar, bu da Fleet'in aynı exchange'i `durable=true` açmasını RabbitMQ'da reddettirip yayını kilitler | Alan listesi iki yerde; uyumu `VehicleRegisteredProvisioningTests` (ayrı bir bus Fleet'in gerçek tipini yayınlar) korur. Event şeması zaten yalnızca büyüyebildiği için (CLAUDE.md) kopya eski kalsa da bozulmaz |
 | **K23** | Simülatör hangi scooter'ları oynayacağını Telemetry'nin `GET /devices` ucundan öğrenir | Seed araç ID'leri rastgele (UUIDv7); simülatör monolite veya veritabanına bağlanamaz (yalnızca `Telemetry.Contracts`, mimari testle korunur). Listeyi zaten tutan tek yer Telemetry'nin `devices` tablosu. Liste sır içermez: şifre yalnızca provisioning sırrıyla türetilir | Telemetry'de kimlik doğrulamasız bir iç uç; üretimde iç ağda kalmalı. Yeni araç en geç bir keşif aralığı (30 sn) sonra simüle edilir |
 | **K24** | Telemetri mesajlarının MQTT ack'i (PUBACK) **elle**, toplu yazmanın PostgreSQL commit'inden sonra gönderilir; alım bağlantısı kalıcı oturum (`CleanStart=false`, `SessionExpiry` 1 sa) ve `$share/telemetry/...` aboneliği kullanır | Otomatik ack'te mesaj, işlenmeden önce broker'dan silinir; süreç tam o anda ölürse mesaj kaybolur. Commit sonrası ack ile çökme yalnızca tekrar üretir, onu da tablonun birincil anahtarı (`ON CONFLICT DO NOTHING`) yutar. Kalıcı oturum sayesinde Telemetry kapalıyken (deploy, çökme) gelen QoS 1 mesajlar broker'da bekler (`TelemetryIngestionTests.Ingest_WhenServiceWasDown_...`). MQTT 5 PUBACK'leri geliş sırasıyla ister; bu yüzden geçersiz mesajlar da kuyruktan geçer ve sırası gelince ack'lenir | Ack'ler bir parti (en fazla `BatchSize`) gecikir; broker'ın uçuştaki mesaj sınırı (`max_inflight_messages`) alım hızını sınırlar. Kuyruk dolarsa alım döngüsü bekler (geri basınç). Abonelik kurulmadan cihazın yayını broker'da `NoMatchingSubscribers` ile düşer; `/health`'teki `mqtt-ingestion` kontrolü abonelik kurulana kadar sağlıksız döner (hazır olma sondası buna bakmalı). Veritabanı uzun süre yoksa mesajlar broker'da birikir; oturum süresi (1 sa) aşılırsa kaybolur |
+| **K25** | Komut geçidi veritabanı tabanlıdır: `device_commands` satırı hem iş listesi hem durumdur; `CommandDispatcher` her `PollInterval`'da (200 ms) vadesi gelen satırları `FOR UPDATE SKIP LOCKED` ile kilitler, yayınlar / yeniden yayınlar / süresini doldurur. Ack işleyicisi aynı satırı `FOR UPDATE` ile kilitler | Bellek içi zamanlayıcı yeniden başlatmada komutları kaybederdi; RabbitMQ delayed-message eklentisi ek bir bileşen olurdu. `SKIP LOCKED` ile birden çok Telemetry replikası aynı komutu iki kez göndermez ve birbirini beklemez. Süre dolumu ile geç gelen ack aynı anda olursa satır kilidi sıraya koyar: ikinci gelen birincinin sonucunu görür (`AfterExpiry`) | Boşta da 200 ms'de bir sorgu (kısmi indeks sayesinde ucuz). Yayın commit'ten önce yapılır; commit başarısız olursa komut bir kez daha gider (cihaz `commandId` ile idempotent olduğu için güvenli). Komut gecikmesi en fazla bir yoklama aralığıdır |

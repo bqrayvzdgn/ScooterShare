@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
 using ScooterShare.BuildingBlocks.Infrastructure.Persistence;
 using ScooterShare.BuildingBlocks.Infrastructure.Redis;
+using ScooterShare.Telemetry.Commands;
 using ScooterShare.Telemetry.Ingestion;
 using ScooterShare.Telemetry.Infrastructure;
 using ScooterShare.Telemetry.Mqtt;
@@ -27,6 +28,10 @@ internal static class TelemetryServiceRegistration
             .BindConfiguration(MqttOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<CommandOptions>()
+            .BindConfiguration(CommandOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         services.AddOptions<IngestionOptions>()
             .BindConfiguration(IngestionOptions.SectionName)
             .ValidateDataAnnotations()
@@ -42,6 +47,8 @@ internal static class TelemetryServiceRegistration
         services.AddModuleMigrations<TelemetryDbContext>();
         services.AddModuleDbContext<TelemetryDbContext>(postgres);
         services.AddDomainEventMapper<VehiclePositionChangedMapper>();
+        services.AddDomainEventMapper<DeviceCommandAcknowledgedMapper>();
+        services.AddDomainEventMapper<DeviceCommandExpiredMapper>();
         // Before the ingestion services: today's partition must exist when the first rows arrive.
         services.AddSingleton<TelemetryPartitionMaintenance>();
         services.AddHostedService(sp => sp.GetRequiredService<TelemetryPartitionMaintenance>());
@@ -59,6 +66,12 @@ internal static class TelemetryServiceRegistration
         services.AddSingleton<VehicleStateCache>();
         services.AddHostedService<TelemetryBatchWriter>();
         services.AddHostedService<TelemetryIngestionService>();
+
+        // Command gateway (2.7): device_commands table → MQTT, acks back → Outbox.
+        services.AddSingleton<CommandGateway>();
+        services.AddSingleton<CommandDispatcher>();
+        services.AddHostedService<CommandAckListener>();
+        services.AddHostedService(sp => sp.GetRequiredService<CommandDispatcher>());
 
         services.AddHealthChecks()
             .AddNpgSql(postgres, name: "postgres")
