@@ -47,9 +47,9 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 
 | Alan | Projede nasıl kanıtlanır | Adımlar | Kanıt (test / dosya) | Durum |
 |---|---|---|---|---|
-| **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri) | Kısmen |
+| **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile) | Kısmen |
 | **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
-| **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `AuthorizationTests` | Kısmen |
+| **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `MqttAclTests` (cihaz başka cihazın topic'ine yazınca `NotAuthorized`), `AuthorizationTests` | Kısmen |
 | **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
 | **Mimari** — DDD | Modül = bounded context; aggregate, değer nesnesi, strongly-typed ID, domain event, durum makinesi aggregate içinde; `Result` ile iş kuralı | 0.4, 1.2, 1.3, 4.2–4.4 | `Vehicle`, `Rental`, `VehicleStateMachineTests` | Kısmen |
 | **Altyapı** — Docker, CI/CD, Terraform, Kubernetes | Docker Compose ile yerel ortam; GitHub Actions CI; üretim imajları + imaj taraması; Helm chart; Terraform ile küme ve altyapı; CI'dan Kubernetes'e otomatik dağıtım | 0.2, 0.6, Faz 7 | `deploy/`, `.github/workflows/`, `infra/terraform/`, `deploy/helm/` | Kısmen |
@@ -75,7 +75,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | Önbellek / yakındaki araçlar | Redis 7 (GEO komutları), StackExchange.Redis | Kullanımda (1.4) |
 | Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** | Kullanımda |
 | Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) | Kullanımda |
-| Cihaz iletişimi | MQTT 5 — Mosquitto (broker) + MQTTnet (istemci) | Mosquitto kullanımda; MQTTnet planlı (2.1–2.3, 2.7) |
+| Cihaz iletişimi | MQTT 5 — Mosquitto **2.1** (broker, Dynamic Security eklentisi, K21) + MQTTnet 5 (istemci) | Kullanımda (2.1: kimlik doğrulama, ACL, cihaz kullanıcısı üretimi); alım hattı ve komut geçidi planlı (2.3, 2.7) |
 | Sektör standartları | MDS 2.0 (araç durumları), GBFS v3 (bölgeler, `vehicle_status`) | MDS kullanımda (1.3); GBFS planlı (3.1, 6.1) |
 | E-posta (geliştirme) | Mailpit | Konteyner kullanımda; gönderim planlı (5.1) |
 | Gözlemlenebilirlik | OpenTelemetry (trace, metrik, log) → .NET Aspire Dashboard (geliştirme) | Kullanımda; MQTT üzerinden trace planlı (5.2) |
@@ -612,8 +612,8 @@ notifications (id PK, user_id, channel 'email'|'push', template, payload jsonb,
 
 ### `telemetry` (ayrı veritabanı)
 ```
-devices            (vehicle_id PK, mqtt_username UNIQUE, password_hash, last_epoch, last_seq,
-                    registered_at)
+devices            (vehicle_id PK, mqtt_username UNIQUE, registered_at, provisioned_at,
+                    last_epoch, last_seq)
 telemetry_points   (vehicle_id, epoch, seq, device_ts, received_at,
                     location geometry(Point,4326), accuracy_m, speed_kph, heading,
                     battery_pct, locked bool, flags smallint,
@@ -623,7 +623,7 @@ device_commands    (command_id PK, vehicle_id, type, payload jsonb, status, atte
                     created_at, last_sent_at, expires_at, acked_at NULL, result NULL,
                     correlation_id, traceparent)
 ```
-`telemetry_points` için günlük partition, eski verinin `DROP PARTITION` ile ucuzca silinmesini sağlar. (PostgreSQL'de partition'lı tabloda birincil anahtar partition anahtarını içermek zorundadır; bu yüzden `device_ts` anahtarda.)
+`devices` 2.1 ile gelir (`last_epoch`/`last_seq` 2.4'te eklenir). Şifre ya da şifre hash'i tutulmaz: şifre araç ID'sinden türetilir, hash'i broker kendi Dynamic Security dosyasında saklar (K21). `telemetry_points` için günlük partition, eski verinin `DROP PARTITION` ile ucuzca silinmesini sağlar. (PostgreSQL'de partition'lı tabloda birincil anahtar partition anahtarını içermek zorundadır; bu yüzden `device_ts` anahtarda.)
 
 ---
 
@@ -651,7 +651,14 @@ $share/telemetry/v1/scooters/+/commands/ack
 
 **Neden telemetri için QoS 0 değil de 1?** Gerçek filolarda yüksek frekanslı konum genelde QoS 0'dır. Burada QoS 1 seçiyoruz çünkü (a) filo küçük, (b) backfill ve yolculuk rotası için kayıp istemiyoruz, (c) tekrar eden mesajı **bilerek** üretip çözmek projenin amaçlarından biri.
 
-**Güvenlik:** Her cihaz kendi kullanıcı adı/şifresiyle bağlanır (`username = vehicleId`). Mosquitto ACL'i `%u` deseniyle cihazın yalnızca kendi topic'lerine yazmasına ve kendi `commands` topic'ini okumasına izin verir. Telemetry servisi ayrı bir kullanıcıyla bağlanır. (Üretim notu: mTLS ile cihaz sertifikası; burada kapsam dışı.)
+**Güvenlik (2.1, K21):** Anonim bağlantı kapalıdır. Kullanıcılar, roller ve ACL'ler Mosquitto'nun **Dynamic Security** eklentisiyle broker çalışırken yönetilir; dosya yazıp broker'ı yeniden başlatmak gerekmez. Eklenti MQTT üzerinden yönetilir: admin kullanıcısı `$CONTROL/dynamic-security/v1` topic'ine JSON komut yazar, cevap `.../response`'tan gelir.
+
+- **Cihaz:** `username = vehicleId`, `password = Base64Url(HMACSHA256(ProvisioningSecret, vehicleId))`. Telemetry, `VehicleRegistered` eventini alınca cihazı broker'a ekler ve `devices` satırını yazar. Simülatör aynı sırla şifreyi kendisi hesaplar (`Telemetry.Contracts/Devices/DeviceCredentials`).
+- **`device` rolü:** `%u` deseniyle yalnızca `v1/scooters/{kendi id}/{telemetry, telemetry/batch, events, status, commands/ack}` topic'lerine yazabilir; yalnızca kendi `commands` topic'ine abone olabilir. Joker (`+`, `#`) abonelik kapalıdır. Kendi `commands` topic'ine **yazamaz**: kilidi yalnızca bulut açar. Yasak bir yayın MQTT 5 PUBACK'te `NotAuthorized` (135) kodu alır ve düşürülür.
+- **`telemetry-service` rolü:** Telemetry'nin kendi kullanıcısı (`telemetry`). Cihaz topic'lerine yalnızca `$share/telemetry/...` paylaşımlı abonelikle abone olabilir (Dynamic Security paylaşımlı aboneliği `$share/<grup>/` önekiyle birlikte eşleştirir), tüm `commands` topic'lerine yazabilir.
+- **Admin:** Broker boş volume ile ilk açıldığında `MOSQUITTO_DYNSEC_PASSWORD` ile oluşturulur (en az 12 karakter). Rolleri ve servis kullanıcısını Telemetry açılışta "oluştur, varsa üzerine yaz" mantığıyla kurar (`BrokerBootstrapService`).
+
+Mosquitto **2.1** gerekir: `%u` deseni Dynamic Security'de 2.1 ile geldi; `eclipse-mosquitto:2` etiketi hâlâ 2.0.x'tir. (Üretim notu: mTLS ile cihaz sertifikası; burada kapsam dışı.)
 
 **Trace yayılımı:** MQTT 5'in **user properties** özelliğiyle komutlara `traceparent` eklenir, cihaz ack'te aynısını geri döner. Böylece "HTTP isteği → RabbitMQ → MQTT → cihaz → ack" tek bir trace olur.
 
@@ -793,9 +800,7 @@ E-scooter-sharing/
 │   ├── docker-compose.yml
 │   ├── docker-compose.override.yml   # geliştirme portları
 │   ├── mosquitto/
-│   │   ├── mosquitto.conf
-│   │   ├── acl
-│   │   └── passwd                     # geliştirme cihaz kullanıcıları (üretilir)
+│   │   └── mosquitto.conf             # anonim kapalı + Dynamic Security; kullanıcılar volume'deki JSON'da (K21)
 │   └── postgres/
 │       └── init.sql                   # CREATE EXTENSION postgis; telemetry veritabanı
 │
@@ -832,7 +837,9 @@ E-scooter-sharing/
 │   │
 │   ├── Services/
 │   │   ├── ScooterShare.Telemetry/              # Worker + küçük HTTP API (rota sorgusu, sağlık)
-│   │   │   ├── Mqtt/                            # bağlantı, abonelik, yeniden bağlanma
+│   │   │   ├── Mqtt/                            # bağlantı, abonelik, yeniden bağlanma, Dynamic Security istemcisi
+│   │   │   ├── Provisioning/                    # broker rolleri (ACL), cihaz kullanıcısı üretimi
+│   │   │   ├── IntegrationEventHandlers/        # VehicleRegisteredConsumer; Contracts/ altında monolit eventlerinin kopyaları (K22)
 │   │   │   ├── Ingestion/                       # doğrulama → tekrar → sıra → GPS filtre → kalıcılaştırma
 │   │   │   ├── Commands/                        # komut geçidi, yeniden gönderme, süre dolumu
 │   │   │   ├── Connectivity/                    # LWT + heartbeat watchdog
@@ -873,11 +880,11 @@ E-scooter-sharing/
 | `postgres` | `postgis/postgis:17-3.5` | 5432 | `init.sql`: postgis eklentisi, `scootershare` ve `telemetry` veritabanları |
 | `redis` | `redis:7-alpine` | 6379 | |
 | `rabbitmq` | `rabbitmq:4-management` | 5672, 15672 | Yönetim arayüzü |
-| `mosquitto` | `eclipse-mosquitto:2` | 1883 | Şifre dosyası + ACL, `allow_anonymous false` |
+| `mosquitto` | `eclipse-mosquitto:2.1.4-alpine` | 1883 | `allow_anonymous false`, Dynamic Security; admin şifresi `MQTT_ADMIN_PASSWORD`, kullanıcılar `mosqdata` volume'ünde |
 | `aspire-dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard` | 18888 (UI), 4317 (OTLP) | |
 | `mailpit` | `axllent/mailpit` | 8025 (UI), 1025 (SMTP) | Bildirim e-postaları |
 | `api` | (build) | 8080 | Modüler monolit |
-| `telemetry` | (build) | 8081 | |
+| `telemetry` | (build) | 8081 | `profiles: [app, demo]`; cihaz kullanıcılarını üretir (2.1) |
 | `simulator` | (build) | — | `profiles: [demo]` ile isteğe bağlı |
 
 `docker compose --profile demo up` → tüm sistem + 50 sanal scooter.
@@ -1002,3 +1009,5 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K18** | Proje, proje sahibinin yetkinlik hedeflerini (§1 tablosu) kapatacak şekilde genişletildi: zorunlu yük testi ve performans raporu (6.4), test kapsamı (6.5), rol tabanlı yetki (5.3) ve yeni **M3 — Dağıtım** (Faz 7: Helm, Terraform, CD). Kubernetes hedefi yerel **kind** kümesi | Her alanın çalışan kod + testle gösterilmesi, sadece adının geçmesinden daha değerli. kind ücretsizdir, CI'da da çalışır ve aynı Helm chart/Terraform kodu bulut kümesine taşınabilir. M1 kapsamı ve sırası değişmedi | Yol haritası 6 adım uzar (M3); gerçek bulut ortamı (yönetilen veritabanı, ingress, DNS) gösterilmez — istenirse ayrı bir Terraform ortamı olarak eklenir (proje sahibinin isteğiyle, 04.12.2026) |
 | **K19** | Kümede kalıcı izleme (7.6): uygulamalar OTLP ile **OTel Collector**'a yollar; Collector metrikleri Prometheus'a, logları Loki'ye, trace'leri Tempo'ya dağıtır; Grafana hepsini tek yerde gösterir. Dashboard'lar ve alarm kuralları repoda dosya olarak durur (`deploy/observability/`). Aspire Dashboard sadece geliştirmede kalır | Aspire veriyi bellekte tutar, alarm ve kalıcılık yoktur. Uygulama kodu değişmez: sadece OTLP adresi Collector'a çevrilir, arka uç değiştirilebilir kalır. Bu dörtlü sektörde yaygın standarttır | Kümede 5 ek bileşen (bellek tüketimi). Grafana, Loki ve Tempo **AGPLv3** lisanslıdır: repoya kopyalanmaz, kod olarak bağımlılık değildir; değiştirilmeden ayrı konteyner olarak çalıştırılır, bu yüzden repo MIT kalır. Prometheus ve OTel Collector Apache 2.0 (proje sahibinin isteğiyle, 04.12.2026) |
 | **K20** | Fleet'in Redis GEO okuma modeli, Fleet'in **kendi** `VehicleStateChanged` eventini tüketerek güncellenir; tüketici aracın satırını yeniden okur. Redis erişilemezse `GET /vehicles/nearby` PostGIS'e düşer | Outbox, değişiklik commit olduktan sonra eventin yayınlanmasını garanti eder; `SaveChanges` sonrası doğrudan Redis yazısı süreç çökerse kaybolurdu. Satırı yeniden okumak tekrar/sıra sorununu ortadan kaldırır. PostGIS yedeği §12'deki "Redis kaybolursa sistem yavaşlar ama veri kaybetmez" sözünü kodla tutar | Harita milisaniyeler değil, RabbitMQ gecikmesi kadar geride kalabilir; her durum değişikliği bir mesaj daha demektir. Redis yokken her arama PostgreSQL'e gider (`fleet.nearby.fallbacks` ile izlenir) (proje sahibinin seçimi, 05.12.2026) |
+| **K21** | MQTT kimlik doğrulama ve ACL için Mosquitto **Dynamic Security** eklentisi (2.1+); cihaz şifresi `Base64Url(HMACSHA256(ProvisioningSecret, vehicleId))` ile **türetilir**. Telemetry, `VehicleRegistered`'ı alınca cihazı broker'a ekler | Seed araç ID'leri rastgele (UUIDv7), elle üretilen `passwd` dosyası yeni araçta broker'ın yeniden yüklenmesini isterdi. Dynamic Security kullanıcıları çalışma anında ekler, `%u` deseniyle tek bir `device` rolü tüm cihazlara yeter. Türetilmiş şifre sayesinde simülatör şifreyi kimseye sormadan hesaplar, hiçbir yerde şifre saklanmaz | Sırrı bilen her cihazın şifresini hesaplayabilir (ana anahtar gibi korunmalı; gerçekte fabrikada cihaz başına rastgele kimlik veya sertifika olur). Telemetry'nin admin şifresi broker'ın tamamını yönetebilir. Telemetry kuyruğu oluşmadan önce yayınlanmış `VehicleRegistered` eventleri kaybolur; eski bir geliştirme veritabanı için `docker compose down -v` gerekir (proje sahibinin seçimi, 06.12.2026) |
+| **K22** | Telemetry, monolit eventlerini kendi kopyalarıyla alır: kopya `public`'tir ve yayıncının adlarını taşır (`[EntityName]` + `[MessageUrn]`, ör. `ScooterShare.Modules.Fleet.Contracts:VehicleRegistered`) | Telemetry monolitin hiçbir projesine (başka modülün `.Contracts`'ı dahil) referans veremez; MassTransit CLR tipine değil exchange adına ve mesaj URN'üne bakar. Kopya `public` olmalı: MassTransit public olmayan mesaj tipini geçici sayar ve exchange'i `durable=false` açar, bu da Fleet'in aynı exchange'i `durable=true` açmasını RabbitMQ'da reddettirip yayını kilitler | Alan listesi iki yerde; uyumu `VehicleRegisteredProvisioningTests` (ayrı bir bus Fleet'in gerçek tipini yayınlar) korur. Event şeması zaten yalnızca büyüyebildiği için (CLAUDE.md) kopya eski kalsa da bozulmaz |

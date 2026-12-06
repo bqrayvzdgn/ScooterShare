@@ -7,10 +7,16 @@
   <ItemGroup>
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Respawn" />
+    <PackageReference Include="Testcontainers" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Testcontainers.RabbitMq" />
     <PackageReference Include="Testcontainers.Redis" />
     <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The broker in tests runs with the real deployment config; copied to every test project that uses this library. -->
+    <None Include="..\..\deploy\mosquitto\mosquitto.conf" Link="Mosquitto\mosquitto.conf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

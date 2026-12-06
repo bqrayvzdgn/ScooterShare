@@ -7,6 +7,9 @@
   <ItemGroup>
     <!-- The API references every module, so it is the entry point for discovering the real system. -->
     <ProjectReference Include="..\..\src\Bootstrapper\ScooterShare.Api\ScooterShare.Api.csproj" />
+    <!-- The Telemetry service is a separate host, so it is not reachable from the API; it is referenced directly.
+         The alias keeps its generated Program class from clashing with the API's Program. -->
+    <ProjectReference Include="..\..\src\Services\ScooterShare.Telemetry\ScooterShare.Telemetry.csproj" Aliases="telemetry" />
     <!-- Deliberately broken sample modules: prove each rule actually fails on a violation. -->
     <ProjectReference Include="..\ArchitectureFixtures\ScooterShare.Modules.Alpha\ScooterShare.Modules.Alpha.csproj" />
     <ProjectReference Include="..\ArchitectureFixtures\ScooterShare.Modules.Beta\ScooterShare.Modules.Beta.csproj" />

@@ -30,6 +30,17 @@ internal static class ArchitectureRules
             .Select(name => $"{module.GetName().Name} references module implementation {name}")
             .ToList();
 
+    /// <summary>
+    /// The Telemetry service is a separate deployable: it may reference BuildingBlocks and its own
+    /// <c>Telemetry.Contracts</c>, never a monolith project (not even another module's contracts). Events from the
+    /// monolith are received through local copies that carry the publisher's message name (K22).
+    /// </summary>
+    public static IReadOnlyList<string> ServiceReferencesOnlyBuildingBlocksAndOwnContracts(Assembly service, string ownContracts) =>
+        ScooterShareReferences(service)
+            .Where(name => !name.StartsWith(BuildingBlocks, StringComparison.Ordinal) && name != ownContracts)
+            .Select(name => $"{service.GetName().Name} references monolith project {name}")
+            .ToList();
+
     /// <summary>A <c>.Contracts</c> project is a leaf: only BuildingBlocks.Contracts and other contracts.</summary>
     public static IReadOnlyList<string> ContractsReferenceOnlyContracts(Assembly contracts) =>
         ScooterShareReferences(contracts)

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Services\ScooterShare.Telemetry\ScooterShare.Telemetry.csproj" />
+    <ProjectReference Include="..\..\src\Services\ScooterShare.Telemetry.Contracts\ScooterShare.Telemetry.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

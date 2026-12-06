@@ -11,9 +11,10 @@ MQTT `Telemetry` service and a scooter `Simulator`.
 
 **In use:** .NET 10 · ASP.NET Core Minimal API · JWT + refresh tokens · PostgreSQL 17 + EF Core 10 ·
 RabbitMQ + MassTransit 8 · hand-written Outbox/Inbox · Redis GEO · PostGIS + NetTopologySuite · OpenTelemetry → Aspire Dashboard ·
+MQTT 5 device auth + per-device ACLs (Mosquitto 2.1 Dynamic Security + MQTTnet) ·
 xUnit + Shouldly + Testcontainers + Respawn + NetArchTest · Docker Compose · GitHub Actions.
 
-**Planned:** PostGIS zone queries · MQTT 5 (Mosquitto + MQTTnet) · GBFS v3 ·
+**Planned:** PostGIS zone queries · MQTT telemetry ingestion and device commands · GBFS v3 ·
 role-based authorization + rate limiting · k6 load tests · test coverage · Kubernetes (kind) + Helm ·
 Terraform · Trivy image scanning · continuous deployment ·
 in-cluster monitoring (OTel Collector, Prometheus, Grafana, Loki, Tempo) with dashboards and alerts.
@@ -41,6 +42,11 @@ docker compose -f deploy/docker-compose.yml up -d     # infrastructure
 dotnet build
 dotnet test                                           # needs Docker (Testcontainers)
 ```
+
+The broker allows no anonymous clients. Each scooter logs in with its vehicle ID and a password derived from
+`DEVICE_PROVISIONING_SECRET` (see `.env.example`); it can only publish to its own `v1/scooters/{id}/...` topics.
+After pulling this change into an existing local setup, run `docker compose -f deploy/docker-compose.yml down -v` once
+so vehicles registered earlier get device users too.
 
 ## Hard problems solved (and tested)
 
