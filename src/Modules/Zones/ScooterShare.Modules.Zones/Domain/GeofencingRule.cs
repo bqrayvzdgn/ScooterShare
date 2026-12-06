@@ -17,4 +17,6 @@ internal sealed record GeofencingRule(
 {
     /// <summary>GBFS: a rule without <c>vehicle_type_ids</c> applies to every vehicle type.</summary>
     public bool AppliesToAllTypes => VehicleTypeIds.Count == 0;
+
+    public bool AppliesTo(Guid vehicleTypeId) => AppliesToAllTypes || VehicleTypeIds.Contains(vehicleTypeId);
 }

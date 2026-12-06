@@ -22,6 +22,11 @@
     {
       "key": "refreshToken",
       "value": ""
+    },
+    {
+      "key": "vehicleTypeId",
+      "value": "0193a8f2-0000-7000-8000-000000000001",
+      "description": "Set by Vehicles / Nearby from the first vehicle; the sample zones apply to every type, so any UUID works."
     }
   ],
   "item": [
@@ -300,7 +305,9 @@
                   "  pm.response.to.have.status(200);",
                   "  const d = pm.response.json().vehicles.map(v => v.distanceM);",
                   "  pm.expect(d).to.eql([...d].sort((a, b) => a - b));",
-                  "});"
+                  "});",
+                  "const first = pm.response.json().vehicles[0];",
+                  "if (first) { pm.collectionVariables.set('vehicleTypeId', first.vehicleTypeId); }"
                 ]
               }
             }
@@ -374,6 +381,268 @@
                 {
                   "key": "lon",
                   "value": "{{lon}}"
+                }
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 without a bearer token', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Zones",
+      "item": [
+        {
+          "name": "Evaluate - Rıhtım (no rides)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/zones/evaluate?lat=40.9925&lon=29.0235&accuracyM=8&vehicleTypeId={{vehicleTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "zones",
+                "evaluate"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "40.9925"
+                },
+                {
+                  "key": "lon",
+                  "value": "29.0235"
+                },
+                {
+                  "key": "accuracyM",
+                  "value": "8"
+                },
+                {
+                  "key": "vehicleTypeId",
+                  "value": "{{vehicleTypeId}}"
+                }
+              ]
+            },
+            "description": "A point on Kadıköy Rıhtım, the pedestrian zone of the sample feed: starting, ending and riding through are all forbidden. Needs the sample zones (Zones:Seed:Enabled, on in Development)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rıhtım forbids ending a ride', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const r = pm.response.json();",
+                  "  pm.expect(r.source).to.eql('zone');",
+                  "  pm.expect(r.rideEndAllowed).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Evaluate - service area",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/zones/evaluate?lat={{lat}}&lon={{lon}}&accuracyM=8&vehicleTypeId={{vehicleTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "zones",
+                "evaluate"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "{{lat}}"
+                },
+                {
+                  "key": "lon",
+                  "value": "{{lon}}"
+                },
+                {
+                  "key": "accuracyM",
+                  "value": "8"
+                },
+                {
+                  "key": "vehicleTypeId",
+                  "value": "{{vehicleTypeId}}"
+                }
+              ]
+            },
+            "description": "The simulator's centre: inside the Kadıköy service area, 25 km/h."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('service area allows ending, 25 km/h', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const r = pm.response.json();",
+                  "  pm.expect(r.rideEndAllowed).to.eql(true);",
+                  "  pm.expect(r.maximumSpeedKph).to.eql(25);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Evaluate - just outside, GPS tolerance",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/zones/evaluate?lat=40.96991&lon=29.0300&accuracyM=12&vehicleTypeId={{vehicleTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "zones",
+                "evaluate"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "40.96991"
+                },
+                {
+                  "key": "lon",
+                  "value": "29.0300"
+                },
+                {
+                  "key": "accuracyM",
+                  "value": "12"
+                },
+                {
+                  "key": "vehicleTypeId",
+                  "value": "{{vehicleTypeId}}"
+                }
+              ]
+            },
+            "description": "10 m south of the service area: global_rules forbid ending, but 12 m GPS accuracy reaches the service area, so rideEndAllowed is true (ARCHITECTURE.md §9.3, K27). Try accuracyM=5 to see it flip to false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ending forgiven within GPS accuracy', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const r = pm.response.json();",
+                  "  pm.expect(r.source).to.eql('global');",
+                  "  pm.expect(r.rideStartAllowed).to.eql(false);",
+                  "  pm.expect(r.rideEndAllowed).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Evaluate - negative accuracy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/zones/evaluate?lat={{lat}}&lon={{lon}}&accuracyM=-1&vehicleTypeId={{vehicleTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "zones",
+                "evaluate"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "{{lat}}"
+                },
+                {
+                  "key": "lon",
+                  "value": "{{lon}}"
+                },
+                {
+                  "key": "accuracyM",
+                  "value": "-1"
+                },
+                {
+                  "key": "vehicleTypeId",
+                  "value": "{{vehicleTypeId}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 zones.invalid_accuracy', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().type).to.include('zones.invalid_accuracy');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Evaluate - without token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/zones/evaluate?lat={{lat}}&lon={{lon}}&accuracyM=8&vehicleTypeId={{vehicleTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "zones",
+                "evaluate"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "{{lat}}"
+                },
+                {
+                  "key": "lon",
+                  "value": "{{lon}}"
+                },
+                {
+                  "key": "accuracyM",
+                  "value": "8"
+                },
+                {
+                  "key": "vehicleTypeId",
+                  "value": "{{vehicleTypeId}}"
                 }
               ]
             },

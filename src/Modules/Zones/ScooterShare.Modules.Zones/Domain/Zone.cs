@@ -83,6 +83,14 @@ internal sealed class Zone : AggregateRoot<ZoneId>
         return zone;
     }
 
+    /// <summary>
+    /// The rule for vehicles of <paramref name="vehicleTypeId"/>: the first one in <see cref="Rules"/> that names the
+    /// type or names no type at all (GBFS: "the earlier rule takes precedence"). Null when no rule fits; then the zone
+    /// does not apply to that type.
+    /// </summary>
+    public GeofencingRule? RuleFor(Guid vehicleTypeId) =>
+        _rules.OrderBy(r => r.Position).Select(r => r.ToRule()).FirstOrDefault(r => r.AppliesTo(vehicleTypeId));
+
     /// <summary>Whether the zone counts at <paramref name="at"/> (GBFS: inactive zones are left out of precedence).</summary>
     public bool IsActiveAt(DateTimeOffset at) => (ValidFrom is null || at >= ValidFrom) && (ValidTo is null || at < ValidTo);
 }

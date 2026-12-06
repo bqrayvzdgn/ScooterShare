@@ -17,6 +17,12 @@ internal static class ZonesErrors
     public static readonly Error InvalidSpeed = Error.Validation(
         "zones.invalid_speed", "maximum_speed_kph must not be negative.");
 
+    public static readonly Error InvalidCoordinates = Error.Validation(
+        "zones.invalid_coordinates", "Latitude must be between -90 and 90 and longitude between -180 and 180.");
+
+    public static readonly Error InvalidAccuracy = Error.Validation(
+        "zones.invalid_accuracy", "accuracyM must be a non-negative number of metres.");
+
     /// <summary>The feed could not be read; the message says where (feature index, field).</summary>
     public static Error InvalidFeed(string detail) => Error.Validation("zones.invalid_feed", detail);
 

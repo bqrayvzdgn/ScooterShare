@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\ScooterShare.BuildingBlocks.Contracts\ScooterShare.BuildingBlocks.Contracts.csproj" />
+    <!-- Zone rules are keyed by vehicle type (GBFS vehicle_type_ids); a .Contracts-to-.Contracts reference is allowed. -->
+    <ProjectReference Include="..\..\Fleet\ScooterShare.Modules.Fleet.Contracts\ScooterShare.Modules.Fleet.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

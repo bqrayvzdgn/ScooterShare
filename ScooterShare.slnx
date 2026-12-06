@@ -17,6 +17,7 @@
   </Folder>
   <Folder Name="/Modules/Zones/">
     <Project Path="src/Modules/Zones/ScooterShare.Modules.Zones/ScooterShare.Modules.Zones.csproj" />
+    <Project Path="src/Modules/Zones/ScooterShare.Modules.Zones.Contracts/ScooterShare.Modules.Zones.Contracts.csproj" />
   </Folder>
   <Folder Name="/Services/">
     <Project Path="src/Services/ScooterShare.Telemetry.Contracts/ScooterShare.Telemetry.Contracts.csproj" />
