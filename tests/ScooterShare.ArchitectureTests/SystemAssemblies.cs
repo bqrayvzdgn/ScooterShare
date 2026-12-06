@@ -22,6 +22,11 @@ internal static class SystemAssemblies
 
     public const string TelemetryContractsName = "ScooterShare.Telemetry.Contracts";
 
+    /// <summary>The scooter simulator; loaded by name like the Telemetry service.</summary>
+    public static Assembly Simulator => Assembly.Load("ScooterShare.Simulator");
+
+    public const string BuildingBlocksContractsName = "ScooterShare.BuildingBlocks.Contracts";
+
     public static IEnumerable<Assembly> BuildingBlocks =>
         All.Value.Where(a => a.GetName().Name!.StartsWith("ScooterShare.BuildingBlocks.", StringComparison.Ordinal));
 

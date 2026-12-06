@@ -41,6 +41,16 @@ internal static class ArchitectureRules
             .Select(name => $"{service.GetName().Name} references monolith project {name}")
             .ToList();
 
+    /// <summary>
+    /// The simulator stands in for device firmware, so it may know only the device contract (topics, payloads,
+    /// credential derivation): every ScooterShare reference outside <paramref name="allowed"/> is a violation.
+    /// </summary>
+    public static IReadOnlyList<string> ReferencesOnly(Assembly assembly, IReadOnlySet<string> allowed) =>
+        ScooterShareReferences(assembly)
+            .Where(name => !allowed.Contains(name))
+            .Select(name => $"{assembly.GetName().Name} references {name}")
+            .ToList();
+
     /// <summary>A <c>.Contracts</c> project is a leaf: only BuildingBlocks.Contracts and other contracts.</summary>
     public static IReadOnlyList<string> ContractsReferenceOnlyContracts(Assembly contracts) =>
         ScooterShareReferences(contracts)
