@@ -32,9 +32,8 @@ internal sealed record DynamicSecurityResponse(string Command, string? Error, Js
 /// these topics.
 /// </para>
 /// <para>
-/// Reconnecting lives here and nowhere else (CLAUDE.md; MQTTnet 5 has no managed client): every command first
-/// checks the connection and reconnects if it dropped. A failed reconnect throws, so the caller (a consumer, the
-/// bootstrap loop) retries later; nothing here blocks forever.
+/// Every command first makes sure the connection is up (<see cref="MqttConnection"/>, the one place with reconnect
+/// logic). A failed reconnect throws, so the caller (a consumer, the bootstrap loop) retries later.
 /// </para>
 /// </remarks>
 internal sealed partial class DynamicSecurityClient : IAsyncDisposable
@@ -44,20 +43,25 @@ internal sealed partial class DynamicSecurityClient : IAsyncDisposable
 
     private readonly MqttOptions _options;
     private readonly ILogger<DynamicSecurityClient> _logger;
-    private readonly IMqttClient _client;
-    private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private readonly MqttConnection _connection;
     private readonly ConcurrentDictionary<string, TaskCompletionSource<DynamicSecurityResponse>> _pending = new(StringComparer.Ordinal);
 
-    // Unique per process: two Telemetry replicas with the same client id would keep disconnecting each other.
-    private readonly string _clientId = $"telemetry-admin-{Guid.CreateVersion7():N}";
-
-    public DynamicSecurityClient(IOptions<MqttOptions> options, ILogger<DynamicSecurityClient> logger)
+    public DynamicSecurityClient(IOptions<MqttOptions> options, TimeProvider timeProvider, ILogger<DynamicSecurityClient> logger)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Value;
         _logger = logger;
-        _client = new MqttClientFactory().CreateMqttClient();
-        _client.ApplicationMessageReceivedAsync += OnMessageReceivedAsync;
+
+        // Unique per process: two Telemetry replicas with the same client ID would keep disconnecting each other.
+        var clientId = $"telemetry-admin-{Guid.CreateVersion7():N}";
+        _connection = new MqttConnection(
+            "dynamic-security",
+            MqttConnection.CreateOptions(_options, clientId, _options.AdminUsername, _options.AdminPassword),
+            [new MqttTopicFilterBuilder().WithTopic(ResponseTopic).WithAtLeastOnceQoS().Build()],
+            _options.ReconnectDelay,
+            timeProvider,
+            logger);
+        _connection.Client.ApplicationMessageReceivedAsync += OnMessageReceivedAsync;
     }
 
     /// <summary>Sends one command and waits for its answer. Broker-side errors come back in the response, not as exceptions.</summary>
@@ -65,7 +69,6 @@ internal sealed partial class DynamicSecurityClient : IAsyncDisposable
     public async Task<DynamicSecurityResponse> ExecuteAsync(JsonObject command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        await EnsureConnectedAsync(cancellationToken);
 
         var correlationId = Guid.CreateVersion7().ToString("N");
         command["correlationData"] = correlationId;
@@ -79,7 +82,7 @@ internal sealed partial class DynamicSecurityClient : IAsyncDisposable
                 .WithPayload(payload)
                 .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
                 .Build();
-            await _client.PublishAsync(message, cancellationToken);
+            await _connection.PublishAsync(message, cancellationToken);
 
             return await waiter.Task.WaitAsync(_options.CommandTimeout, cancellationToken);
         }
@@ -94,54 +97,7 @@ internal sealed partial class DynamicSecurityClient : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_client.IsConnected)
-        {
-            await _client.DisconnectAsync();
-        }
-
-        _client.Dispose();
-        _connectLock.Dispose();
-    }
-
-    private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
-    {
-        if (_client.IsConnected)
-        {
-            return;
-        }
-
-        await _connectLock.WaitAsync(cancellationToken);
-        try
-        {
-            if (_client.IsConnected)
-            {
-                return;
-            }
-
-            var options = new MqttClientOptionsBuilder()
-                .WithTcpServer(_options.Host, _options.Port)
-                .WithClientId(_clientId)
-                .WithCredentials(_options.AdminUsername, _options.AdminPassword)
-                .WithProtocolVersion(MQTTnet.Formatter.MqttProtocolVersion.V500)
-                .WithCleanStart()
-                .Build();
-            await _client.ConnectAsync(options, cancellationToken);
-
-            // Subscribe again after every (re)connect: a clean-start session forgets earlier subscriptions.
-            var subscription = new MqttClientSubscribeOptionsBuilder()
-                .WithTopicFilter(ResponseTopic, MqttQualityOfServiceLevel.AtLeastOnce)
-                .Build();
-            await _client.SubscribeAsync(subscription, cancellationToken);
-
-            LogConnected(_logger, _options.Host, _options.Port);
-        }
-        finally
-        {
-            _connectLock.Release();
-        }
-    }
+    public ValueTask DisposeAsync() => _connection.DisposeAsync();
 
     private Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs args)
     {
@@ -175,9 +131,6 @@ internal sealed partial class DynamicSecurityClient : IAsyncDisposable
 
         return Task.CompletedTask;
     }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Connected to the MQTT broker {Host}:{Port} as Dynamic Security admin")]
-    private static partial void LogConnected(ILogger logger, string host, int port);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Ignoring a malformed Dynamic Security response")]
     private static partial void LogMalformedResponse(ILogger logger, Exception exception);

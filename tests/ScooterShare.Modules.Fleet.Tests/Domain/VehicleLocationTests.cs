@@ -52,6 +52,24 @@ public sealed class VehicleLocationTests
         vehicle.DomainEvents.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void ReportLocation_WhenReportIsOlderThanTheLastOne_KeepsTheNewerPosition()
+    {
+        // Arrange: events may arrive out of order (redelivery, Outbox retry)
+        var vehicle = NewVehicle();
+        var newer = new GeoPoint(40.9950, 29.0300);
+        vehicle.ReportLocation(newer, 80, Now.AddMinutes(1), Source);
+
+        // Act
+        var result = vehicle.ReportLocation(Kadikoy, 90, Now, Source);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        vehicle.LastLocation.ShouldBe(newer);
+        vehicle.BatteryPct.ShouldBe(80);
+        vehicle.LastSeenAt.ShouldBe(Now.AddMinutes(1));
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(101)]

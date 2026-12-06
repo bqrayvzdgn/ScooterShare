@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using ScooterShare.Telemetry.Ingestion;
 using ScooterShare.Telemetry.Provisioning;
 using ScooterShare.TestInfrastructure;
 
@@ -25,6 +26,8 @@ public sealed class TelemetryServiceFixture : WebApplicationFactory<Program>, IA
 
     public string PostgresConnectionString => _infrastructure.PostgresConnectionString;
 
+    public string RedisConnectionString => _infrastructure.RedisConnectionString;
+
     /// <summary>Publishes as the monolith would; started once the containers are up.</summary>
     public FleetSideBus FleetBus => _fleetBus ?? throw new InvalidOperationException("The fixture is not initialized.");
 
@@ -44,6 +47,19 @@ public sealed class TelemetryServiceFixture : WebApplicationFactory<Program>, IA
             ready => ready,
             CancellationToken.None,
             because: "the Telemetry service should set up the broker roles at startup");
+
+        // ...and until ingestion is subscribed: before that the broker drops device messages (NoMatchingSubscribers).
+        await WaitUntilIngestionListensAsync(CancellationToken.None);
+    }
+
+    public Task WaitUntilIngestionListensAsync(CancellationToken cancellationToken)
+    {
+        var ingestion = Services.GetRequiredService<IngestionState>();
+        return Eventually.UntilAsync(
+            _ => Task.FromResult(ingestion.IsListening),
+            listening => listening,
+            cancellationToken,
+            because: "the Telemetry service should subscribe to device telemetry");
     }
 
     public override async ValueTask DisposeAsync()
@@ -67,6 +83,7 @@ public sealed class TelemetryServiceFixture : WebApplicationFactory<Program>, IA
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Postgres", _infrastructure.PostgresConnectionString);
         builder.UseSetting("ConnectionStrings:RabbitMq", _infrastructure.RabbitMqConnectionString);
+        builder.UseSetting("ConnectionStrings:Redis", _infrastructure.RedisConnectionString);
         builder.UseSetting("Mqtt:Host", _mosquitto.Host);
         builder.UseSetting("Mqtt:Port", _mosquitto.Port.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Mqtt:AdminUsername", MosquittoContainer.AdminUsername);

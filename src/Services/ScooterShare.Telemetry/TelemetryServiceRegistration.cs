@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
 using ScooterShare.BuildingBlocks.Infrastructure.Persistence;
+using ScooterShare.BuildingBlocks.Infrastructure.Redis;
+using ScooterShare.Telemetry.Ingestion;
 using ScooterShare.Telemetry.Infrastructure;
 using ScooterShare.Telemetry.Mqtt;
 using ScooterShare.Telemetry.Provisioning;
@@ -17,10 +19,16 @@ internal static class TelemetryServiceRegistration
 
         var postgres = builder.Configuration.GetConnectionString(PostgresConnectionStringName)
             ?? throw new InvalidOperationException($"Connection string '{PostgresConnectionStringName}' is missing.");
+        var redis = builder.Configuration.GetConnectionString(RedisExtensions.ConnectionStringName)
+            ?? throw new InvalidOperationException($"Connection string '{RedisExtensions.ConnectionStringName}' is missing.");
 
         var services = builder.Services;
         services.AddOptions<MqttOptions>()
             .BindConfiguration(MqttOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<IngestionOptions>()
+            .BindConfiguration(IngestionOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
         services.AddOptions<DeviceProvisioningOptions>()
@@ -33,15 +41,30 @@ internal static class TelemetryServiceRegistration
         // Hosted services start in registration order: migrations first, then the Outbox processor and the broker setup.
         services.AddModuleMigrations<TelemetryDbContext>();
         services.AddModuleDbContext<TelemetryDbContext>(postgres);
+        services.AddDomainEventMapper<VehiclePositionChangedMapper>();
+        // Before the ingestion services: today's partition must exist when the first rows arrive.
+        services.AddSingleton<TelemetryPartitionMaintenance>();
+        services.AddHostedService(sp => sp.GetRequiredService<TelemetryPartitionMaintenance>());
+        services.AddScooterShareRedis(builder.Configuration);
 
         services.AddSingleton<DynamicSecurityClient>();
         services.AddSingleton<BrokerAccessManager>();
         services.AddSingleton<BrokerBootstrapState>();
         services.AddHostedService<BrokerBootstrapService>();
 
+        // Ingestion (2.3): MQTT subscriber → bounded queue → batch writer (PostgreSQL + Outbox, then Redis).
+        services.AddSingleton<IngestionQueue>();
+        services.AddSingleton<IngestionState>();
+        services.AddScoped<TelemetryBatchPersister>();
+        services.AddSingleton<VehicleStateCache>();
+        services.AddHostedService<TelemetryBatchWriter>();
+        services.AddHostedService<TelemetryIngestionService>();
+
         services.AddHealthChecks()
             .AddNpgSql(postgres, name: "postgres")
-            .AddCheck<BrokerAccessHealthCheck>("broker-access");
+            .AddRedis(redis, name: "redis")
+            .AddCheck<BrokerAccessHealthCheck>("broker-access")
+            .AddCheck<IngestionHealthCheck>("mqtt-ingestion");
 
         builder.AddScooterShareMessaging(typeof(TelemetryServiceRegistration).Assembly);
         return builder;

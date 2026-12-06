@@ -91,9 +91,33 @@ namespace ScooterShare.Telemetry.Infrastructure.Migrations
 
             modelBuilder.Entity("ScooterShare.Telemetry.Devices.Device", b =>
                 {
-                    b.Property<Guid>("VehicleId")
+                    b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("vehicle_id");
+
+                    b.Property<long?>("LastEpoch")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_epoch");
+
+                    b.Property<DateTimeOffset?>("LastReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_reported_at");
+
+                    b.Property<double?>("LastReportedLat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("last_reported_lat");
+
+                    b.Property<bool?>("LastReportedLocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("last_reported_locked");
+
+                    b.Property<double?>("LastReportedLon")
+                        .HasColumnType("double precision")
+                        .HasColumnName("last_reported_lon");
+
+                    b.Property<long?>("LastSeq")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_seq");
 
                     b.Property<string>("MqttUsername")
                         .IsRequired()
@@ -109,7 +133,13 @@ namespace ScooterShare.Telemetry.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("registered_at");
 
-                    b.HasKey("VehicleId")
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
                         .HasName("pk_devices");
 
                     b.HasIndex("MqttUsername")

@@ -19,6 +19,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\ScooterShare.BuildingBlocks.Infrastructure\ScooterShare.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="..\ScooterShare.Modules.Fleet.Contracts\ScooterShare.Modules.Fleet.Contracts.csproj" />
+    <!-- Position reports from the Telemetry service (VehiclePositionChanged); a .Contracts reference is allowed. -->
+    <ProjectReference Include="..\..\..\Services\ScooterShare.Telemetry.Contracts\ScooterShare.Telemetry.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

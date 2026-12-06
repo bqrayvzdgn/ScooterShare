@@ -107,6 +107,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=telemetry;Username=${POSTGRES_USER:-scootershare};Password=${POSTGRES_PASSWORD:-scootershare}
+      ConnectionStrings__Redis: redis:6379
       ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-scootershare}:${RABBITMQ_PASSWORD:-scootershare}@rabbitmq:5672
       Mqtt__Host: mosquitto
       Mqtt__AdminPassword: ${MQTT_ADMIN_PASSWORD:-dev-only-mqtt-admin-password}
@@ -117,6 +118,7 @@ services:
     ports: ["8081:8080"]
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
       mosquitto: { condition: service_healthy }
 

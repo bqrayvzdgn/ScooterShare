@@ -47,10 +47,10 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 
 | Alan | Projede nasıl kanıtlanır | Adımlar | Kanıt (test / dosya) | Durum |
 |---|---|---|---|---|
-| **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, 2.2, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile), `SimulatorMessagesTests` (retained status, LWT, `FakeTimeProvider` ile periyodik rapor) | Kısmen |
+| **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, 2.2, 2.3, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile), `SimulatorMessagesTests` (retained status, LWT, `FakeTimeProvider` ile periyodik rapor), `TelemetryIngestionTests` (dört gerçek konteyner birlikte: Mosquitto → PostgreSQL + Redis + RabbitMQ; kalıcı oturumdan yeniden teslim) | Kısmen |
 | **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
 | **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `MqttAclTests` (cihaz başka cihazın topic'ine yazınca `NotAuthorized`), `AuthorizationTests` | Kısmen |
-| **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
+| **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `TelemetryIngestionTests` (günlük partition'lı `telemetry_points`, satırın gün partition'ına düştüğü `tableoid` ile doğrulanır; `telemetry.*` metrikleri), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
 | **Mimari** — DDD | Modül = bounded context; aggregate, değer nesnesi, strongly-typed ID, domain event, durum makinesi aggregate içinde; `Result` ile iş kuralı | 0.4, 1.2, 1.3, 4.2–4.4 | `Vehicle`, `Rental`, `VehicleStateMachineTests` | Kısmen |
 | **Altyapı** — Docker, CI/CD, Terraform, Kubernetes | Docker Compose ile yerel ortam; GitHub Actions CI; üretim imajları + imaj taraması; Helm chart; Terraform ile küme ve altyapı; CI'dan Kubernetes'e otomatik dağıtım | 0.2, 0.6, Faz 7 | `deploy/`, `.github/workflows/`, `infra/terraform/`, `deploy/helm/` | Kısmen |
 
@@ -75,7 +75,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 | Önbellek / yakındaki araçlar | Redis 7 (GEO komutları), StackExchange.Redis | Kullanımda (1.4) |
 | Mesajlaşma (servisler arası) | RabbitMQ + MassTransit **8.x** | Kullanımda |
 | Güvenilir yayın | Outbox + Inbox (modül başına, kendi şemasında) | Kullanımda |
-| Cihaz iletişimi | MQTT 5 — Mosquitto **2.1** (broker, Dynamic Security eklentisi, K21) + MQTTnet 5 (istemci) | Kullanımda (2.1: kimlik doğrulama, ACL, cihaz kullanıcısı üretimi); alım hattı ve komut geçidi planlı (2.3, 2.7) |
+| Cihaz iletişimi | MQTT 5 — Mosquitto **2.1** (broker, Dynamic Security eklentisi, K21) + MQTTnet 5 (istemci) | Kullanımda (2.1: kimlik doğrulama, ACL, cihaz kullanıcısı üretimi; 2.2: simülatör; 2.3: alım hattı — shared subscription, kalıcı oturum, manuel ack K24); komut geçidi planlı (2.7) |
 | Sektör standartları | MDS 2.0 (araç durumları), GBFS v3 (bölgeler, `vehicle_status`) | MDS kullanımda (1.3); GBFS planlı (3.1, 6.1) |
 | E-posta (geliştirme) | Mailpit | Konteyner kullanımda; gönderim planlı (5.1) |
 | Gözlemlenebilirlik | OpenTelemetry (trace, metrik, log) → .NET Aspire Dashboard (geliştirme) | Kullanımda; MQTT üzerinden trace planlı (5.2) |
@@ -285,7 +285,7 @@ Tüm eventler ilgili modülün `.Contracts` projesindedir, `IIntegrationEvent`'t
 | Billing | `PaymentAuthorized` | RentalId, AuthorizationId, Amount | Rentals (kilit açmaya devam) |
 | Billing | `PaymentAuthorizationFailed` | RentalId, Reason | Rentals (kiralamayı iptal et) |
 | Billing | `RentalCharged` | RentalId, InvoiceId, Total | Notifications (fatura e-postası) |
-| Telemetry | `VehiclePositionChanged` | VehicleId, Location, AccuracyM, SpeedKph, DeviceTs, IsOnTrip | Fleet (GEO), Zones (yolculuk sırasında değerlendirme) |
+| Telemetry | `VehiclePositionChanged` | VehicleId, Location, AccuracyM, SpeedKph, BatteryPct, DeviceTs, IsOnTrip | Fleet (GEO), Zones (yolculuk sırasında değerlendirme) |
 | Telemetry | `VehicleBatteryChanged` | VehicleId, BatteryPct | Fleet (eşik altı → `non_operational`) |
 | Telemetry | `VehicleCommunicationLost` | VehicleId, LastSeenAt, Source (`lwt`/`heartbeat`) | Fleet, Rentals, Notifications |
 | Telemetry | `VehicleCommunicationRestored` | VehicleId, At, BackfilledPoints | Fleet, Rentals |
@@ -295,7 +295,7 @@ Tüm eventler ilgili modülün `.Contracts` projesindedir, `IIntegrationEvent`'t
 
 > **Not:** `DeviceCommandRequested` bir komuttur (emir kipinde olması beklenir) ama RabbitMQ üzerinde tek alıcıya giden bir mesaj olarak `Telemetry.Contracts`'ta tanımlıdır. Göndereni `Rentals` (unlock/lock) ve `Zones` (set_speed_limit) olabilir.
 
-Telemetri servisi monolite **ham** telemetri göndermez. `VehiclePositionChanged` sadece filtrelenmiş konum için ve kısıtlanarak (throttle) gönderilir: yolculukta en fazla 5 saniyede bir, park halindeyken sadece anlamlı bir hareket (>25 m) olduğunda.
+Telemetri servisi monolite **ham** telemetri göndermez. `VehiclePositionChanged` sadece filtrelenmiş konum için ve kısıtlanarak (throttle) gönderilir: yolculukta en fazla 5 saniyede bir, park halindeyken sadece anlamlı bir hareket (>25 m) olduğunda. Ayrıca aracın ilk konumu ve kilit durumu değiştiğinde (`locked` ↔ yolculuk) hemen gönderilir. Eşikler `Telemetry:Ingestion` ayarlarında (`TripPublishInterval`, `ParkedMoveThresholdM`); karar `Device.RecordTelemetry` içinde (`DeviceTests`). `BatteryPct` 2.3'te eklendi: Fleet `ReportLocation` konum ve bataryayı birlikte ister; eşik mantıklı `VehicleBatteryChanged` M2'de. Fleet tarafında `VehiclePositionChangedConsumer` aracın satırını günceller (eski `DeviceTs` yok sayılır) ve GEO setini yeniden yansıtır.
 
 ### 7.2 Public arayüzler (senkron, in-process)
 
@@ -534,6 +534,8 @@ Ayrıca: `ts` sunucu saatinden 30 sn'den fazla ileride olan mesajlar `clock_skew
 
 Metrikler: `telemetry.mqtt.duplicates_total`, `telemetry.mqtt.out_of_order_total`, `telemetry.mqtt.backfilled_total`.
 
+**M1'de (2.3) uygulanan kısım:** Katman 2 (`ON CONFLICT DO NOTHING`, metrik `telemetry.mqtt.duplicates`) ve sıra kontrolü veritabanında: `devices.last_epoch/last_seq` yalnızca daha yeni `(epoch, seq)` ile ilerler (`Device.RecordTelemetry`, `xmin` ile iyimser eşzamanlılık); Redis state hash'i yalnızca bu kontrolden geçen son rapor için yazılır. Katman 1 (Redis `SET NX`) ve katman 3 (Lua compare-and-set) 2.4'te gelir. `clock_skew` işaretlemesi de 2.4'te.
+
 **RabbitMQ tarafı:** Outbox "en az bir kez" yayınlar, dolayısıyla modül tüketicileri de tekrar görebilir. Her modülün **Inbox** tablosu `(message_id, consumer)` ile tekrarı engeller (bkz. [13](#13-outbox--inbox)).
 
 ---
@@ -623,7 +625,7 @@ device_commands    (command_id PK, vehicle_id, type, payload jsonb, status, atte
                     created_at, last_sent_at, expires_at, acked_at NULL, result NULL,
                     correlation_id, traceparent)
 ```
-`devices` 2.1 ile gelir (`last_epoch`/`last_seq` 2.4'te eklenir). Şifre ya da şifre hash'i tutulmaz: şifre araç ID'sinden türetilir, hash'i broker kendi Dynamic Security dosyasında saklar (K21). `telemetry_points` için günlük partition, eski verinin `DROP PARTITION` ile ucuzca silinmesini sağlar. (PostgreSQL'de partition'lı tabloda birincil anahtar partition anahtarını içermek zorundadır; bu yüzden `device_ts` anahtarda.)
+`devices` 2.1 ile gelir; 2.3 `last_epoch`/`last_seq` (2.4'ten öne çekildi), throttle için son yayınlanan konum (`last_reported_lat/lon/at/locked`) ve `xmin` ekler. `telemetry_points` EF varlığı değildir: migration'da elle SQL ile yazılır, toplu ekleme tek `INSERT ... SELECT FROM unnest(@diziler)` ile yapılır. Partition'ları `telemetry.ensure_daily_partition(day)` fonksiyonu açar (DDL parametre alamadığı için ad `format('%I')` ile güvenle kurulur); `TelemetryPartitionMaintenance` açılışta (alım başlamadan önce) ve saatte bir dünden 7 gün sonrasına kadar çağırır. Partition'ı olmayan günün satırı `telemetry_points_default`'a düşer, ekleme hata vermez. Şifre ya da şifre hash'i tutulmaz: şifre araç ID'sinden türetilir, hash'i broker kendi Dynamic Security dosyasında saklar (K21). `telemetry_points` için günlük partition, eski verinin `DROP PARTITION` ile ucuzca silinmesini sağlar. (PostgreSQL'de partition'lı tabloda birincil anahtar partition anahtarını içermek zorundadır; bu yüzden `device_ts` anahtarda.)
 
 ---
 
@@ -710,12 +712,12 @@ Redis'teki her veri **türetilmiş** veridir ve PostgreSQL'den yeniden kurulabil
 | `fleet:geo:available:{vehicleTypeId}` | GEO (sorted set) | Fleet | `GEOSEARCH ... FROMLONLAT lon lat BYRADIUS 500 m ASC` → yakındaki müsait araçlar |
 | `fleet:vehicle:{id}` | Hash | Fleet | Listeleme için batarya, kod gibi özet bilgi |
 | `fleet:geo:type_ids` | Set | Fleet | GEO seti olan araç tipleri; tip verilmeyen aramada hangi setlerin okunacağını söyler |
-| `telemetry:vehicle:{id}:state` | Hash | Telemetry | Son filtrelenmiş konum, `(epoch, seq)`; Lua ile last-writer-wins |
+| `telemetry:vehicle:{id}:state` | Hash | Telemetry | Son konum, batarya, kilit, `(epoch, seq)`, `ts`. 2.3: commit'ten sonra `HSET`, sırayı veritabanı belirler; Lua ile last-writer-wins 2.4'te |
 | `telemetry:last_seen` | Sorted set | Telemetry | Heartbeat watchdog |
 | `telemetry:dedupe:{id}:{epoch}:{seq}` | String (TTL 10 dk) | Telemetry | Hızlı tekrar filtresi |
 | `zones:vehicle:{id}:pending` | Hash | Zones | Bölge histerezis sayacı |
 
-**GEO setinin güncellenmesi (K20):** Fleet kendi `VehicleStateChanged` eventini tüketir (`VehicleStateChangedConsumer`, Outbox → RabbitMQ → Inbox). Tüketici event içeriğine güvenmez; aracın satırını PostgreSQL'den yeniden okur: `available` ve konumu varsa `GEOADD` + hash (tek `MULTI/EXEC`), yoksa `ZREM` + `DEL`. Bu yüzden tekrar eden veya sırasız gelen eventler de Redis'i veritabanıyla aynı yere getirir. Konum değişikliği 2.3'te `VehiclePositionChanged` (sadece >25 m hareket) ile eklenecek; 1.4'te müsait bir aracın yeri yalnızca bir sonraki durum değişikliğinde veya yeniden kurmada güncellenir. Park halindeki araçlar nadiren hareket ettiğinden yazma yükü çok düşüktür.
+**GEO setinin güncellenmesi (K20):** Fleet kendi `VehicleStateChanged` eventini tüketir (`VehicleStateChangedConsumer`, Outbox → RabbitMQ → Inbox). Tüketici event içeriğine güvenmez; aracın satırını PostgreSQL'den yeniden okur: `available` ve konumu varsa `GEOADD` + hash (tek `MULTI/EXEC`), yoksa `ZREM` + `DEL`. Bu yüzden tekrar eden veya sırasız gelen eventler de Redis'i veritabanıyla aynı yere getirir. 2.3'ten beri konum değişikliği de `VehiclePositionChanged` ile gelir (`VehiclePositionChangedConsumer`: satırı günceller, aynı projeksiyonu çalıştırır). Park halindeki araçlar nadiren hareket ettiğinden yazma yükü çok düşüktür.
 
 **Yeniden kurma:** Uygulama açılışında (migration ve seed'den sonra) `GeoIndexRebuildService` seti PostgreSQL'den baştan kurar. Her set geçici anahtara yazılır ve `RENAME` ile atomik olarak değiştirilir; arama hiçbir zaman yarım veya boş set görmez. Redis o anda yoksa uyarı loglanır, uygulama yine açılır. Bedeli: yeniden kurma sırasında işlenen bir durum değişikliği biraz eski anlık görüntüyle ezilebilir; aracın bir sonraki değişikliği veya bir sonraki açılış bunu düzeltir.
 
@@ -841,10 +843,10 @@ E-scooter-sharing/
 │   │   │   ├── Mqtt/                            # bağlantı, abonelik, yeniden bağlanma, Dynamic Security istemcisi
 │   │   │   ├── Provisioning/                    # broker rolleri (ACL), cihaz kullanıcısı üretimi
 │   │   │   ├── IntegrationEventHandlers/        # VehicleRegisteredConsumer; Contracts/ altında monolit eventlerinin kopyaları (K22)
-│   │   │   ├── Ingestion/                       # doğrulama → tekrar → sıra → GPS filtre → kalıcılaştırma
+│   │   │   ├── Ingestion/                       # 2.3: $share abonelik → doğrulama → sınırlı kuyruk → toplu yazıcı (PG + Outbox) → Redis → MQTT ack (K24)
 │   │   │   ├── Commands/                        # komut geçidi, yeniden gönderme, süre dolumu
 │   │   │   ├── Connectivity/                    # LWT + heartbeat watchdog
-│   │   │   └── Infrastructure/                  # TelemetryDbContext, Redis Lua script'leri
+│   │   │   └── Infrastructure/                  # TelemetryDbContext, Migrations/, TelemetryPartitionMaintenance; (2.4) Redis Lua script'leri
 │   │   └── ScooterShare.Telemetry.Contracts/    # Telemetry eventleri + DeviceCommandRequested + MQTT payload DTO'ları
 │   │
 │   └── Tools/
@@ -1018,3 +1020,4 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K21** | MQTT kimlik doğrulama ve ACL için Mosquitto **Dynamic Security** eklentisi (2.1+); cihaz şifresi `Base64Url(HMACSHA256(ProvisioningSecret, vehicleId))` ile **türetilir**. Telemetry, `VehicleRegistered`'ı alınca cihazı broker'a ekler | Seed araç ID'leri rastgele (UUIDv7), elle üretilen `passwd` dosyası yeni araçta broker'ın yeniden yüklenmesini isterdi. Dynamic Security kullanıcıları çalışma anında ekler, `%u` deseniyle tek bir `device` rolü tüm cihazlara yeter. Türetilmiş şifre sayesinde simülatör şifreyi kimseye sormadan hesaplar, hiçbir yerde şifre saklanmaz | Sırrı bilen her cihazın şifresini hesaplayabilir (ana anahtar gibi korunmalı; gerçekte fabrikada cihaz başına rastgele kimlik veya sertifika olur). Telemetry'nin admin şifresi broker'ın tamamını yönetebilir. Telemetry kuyruğu oluşmadan önce yayınlanmış `VehicleRegistered` eventleri kaybolur; eski bir geliştirme veritabanı için `docker compose down -v` gerekir (proje sahibinin seçimi, 06.12.2026) |
 | **K22** | Telemetry, monolit eventlerini kendi kopyalarıyla alır: kopya `public`'tir ve yayıncının adlarını taşır (`[EntityName]` + `[MessageUrn]`, ör. `ScooterShare.Modules.Fleet.Contracts:VehicleRegistered`) | Telemetry monolitin hiçbir projesine (başka modülün `.Contracts`'ı dahil) referans veremez; MassTransit CLR tipine değil exchange adına ve mesaj URN'üne bakar. Kopya `public` olmalı: MassTransit public olmayan mesaj tipini geçici sayar ve exchange'i `durable=false` açar, bu da Fleet'in aynı exchange'i `durable=true` açmasını RabbitMQ'da reddettirip yayını kilitler | Alan listesi iki yerde; uyumu `VehicleRegisteredProvisioningTests` (ayrı bir bus Fleet'in gerçek tipini yayınlar) korur. Event şeması zaten yalnızca büyüyebildiği için (CLAUDE.md) kopya eski kalsa da bozulmaz |
 | **K23** | Simülatör hangi scooter'ları oynayacağını Telemetry'nin `GET /devices` ucundan öğrenir | Seed araç ID'leri rastgele (UUIDv7); simülatör monolite veya veritabanına bağlanamaz (yalnızca `Telemetry.Contracts`, mimari testle korunur). Listeyi zaten tutan tek yer Telemetry'nin `devices` tablosu. Liste sır içermez: şifre yalnızca provisioning sırrıyla türetilir | Telemetry'de kimlik doğrulamasız bir iç uç; üretimde iç ağda kalmalı. Yeni araç en geç bir keşif aralığı (30 sn) sonra simüle edilir |
+| **K24** | Telemetri mesajlarının MQTT ack'i (PUBACK) **elle**, toplu yazmanın PostgreSQL commit'inden sonra gönderilir; alım bağlantısı kalıcı oturum (`CleanStart=false`, `SessionExpiry` 1 sa) ve `$share/telemetry/...` aboneliği kullanır | Otomatik ack'te mesaj, işlenmeden önce broker'dan silinir; süreç tam o anda ölürse mesaj kaybolur. Commit sonrası ack ile çökme yalnızca tekrar üretir, onu da tablonun birincil anahtarı (`ON CONFLICT DO NOTHING`) yutar. Kalıcı oturum sayesinde Telemetry kapalıyken (deploy, çökme) gelen QoS 1 mesajlar broker'da bekler (`TelemetryIngestionTests.Ingest_WhenServiceWasDown_...`). MQTT 5 PUBACK'leri geliş sırasıyla ister; bu yüzden geçersiz mesajlar da kuyruktan geçer ve sırası gelince ack'lenir | Ack'ler bir parti (en fazla `BatchSize`) gecikir; broker'ın uçuştaki mesaj sınırı (`max_inflight_messages`) alım hızını sınırlar. Kuyruk dolarsa alım döngüsü bekler (geri basınç). Abonelik kurulmadan cihazın yayını broker'da `NoMatchingSubscribers` ile düşer; `/health`'teki `mqtt-ingestion` kontrolü abonelik kurulana kadar sağlıksız döner (hazır olma sondası buna bakmalı). Veritabanı uzun süre yoksa mesajlar broker'da birikir; oturum süresi (1 sa) aşılırsa kaybolur |
