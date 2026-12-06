@@ -8,6 +8,8 @@ using Microsoft.Extensions.Hosting;
 using ScooterShare.BuildingBlocks.Infrastructure.Api;
 using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
 using ScooterShare.BuildingBlocks.Infrastructure.Persistence;
+using ScooterShare.Modules.Zones.Contracts;
+using ScooterShare.Modules.Zones.Evaluation;
 using ScooterShare.Modules.Zones.Import;
 using ScooterShare.Modules.Zones.Infrastructure;
 using ScooterShare.Modules.Zones.Seeding;
@@ -35,6 +37,7 @@ public static class ZonesModule
 
         var services = builder.Services;
         services.AddOptions<ZonesSeedOptions>().BindConfiguration(ZonesSeedOptions.SectionName).ValidateOnStart();
+        services.AddOptions<ZonesEvaluationOptions>().BindConfiguration(ZonesEvaluationOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
 
         // Hosted services start in registration order: migrations first, then the sample import.
         services.AddModuleMigrations<ZonesDbContext>();
@@ -43,11 +46,12 @@ public static class ZonesModule
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ZoneImporter>();
+        services.AddScoped<IZonesModuleApi, ZoneEvaluator>();
 
         return builder;
     }
 
-    /// <summary>No endpoints yet: zones are imported from a GBFS file (3.1); the rule check arrives in 3.2.</summary>
+    /// <summary>Maps <c>GET /zones/evaluate</c>; zones themselves come from a GBFS file, not over HTTP (3.1).</summary>
     public static IEndpointRouteBuilder MapZonesEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);

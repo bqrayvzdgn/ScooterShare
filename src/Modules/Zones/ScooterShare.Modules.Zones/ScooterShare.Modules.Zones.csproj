@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\ScooterShare.BuildingBlocks.Infrastructure\ScooterShare.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\ScooterShare.Modules.Zones.Contracts\ScooterShare.Modules.Zones.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
