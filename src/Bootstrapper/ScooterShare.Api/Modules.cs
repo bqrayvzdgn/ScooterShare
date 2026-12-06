@@ -1,6 +1,7 @@
 using System.Reflection;
 using ScooterShare.BuildingBlocks.Infrastructure.Messaging;
 using ScooterShare.Modules.Fleet;
+using ScooterShare.Modules.Billing;
 using ScooterShare.Modules.Identity;
 using ScooterShare.Modules.Zones;
 
@@ -28,6 +29,7 @@ internal static class Modules
         IdentityModule.TelemetryName,
         FleetModule.TelemetryName,
         ZonesModule.TelemetryName,
+        BillingModule.TelemetryName,
     ];
 
     /// <summary>Module assemblies scanned for integration event consumers.</summary>
@@ -36,6 +38,7 @@ internal static class Modules
         IdentityModule.Assembly,
         FleetModule.Assembly,
         ZonesModule.Assembly,
+        BillingModule.Assembly,
     ];
 
     public static IHostApplicationBuilder AddModules(this IHostApplicationBuilder builder)
@@ -43,6 +46,7 @@ internal static class Modules
         builder.AddIdentityModule();
         builder.AddFleetModule();
         builder.AddZonesModule();
+        builder.AddBillingModule();
         return builder;
     }
 
@@ -51,6 +55,7 @@ internal static class Modules
         app.MapIdentityEndpoints();
         app.MapFleetEndpoints();
         app.MapZonesEndpoints();
+        app.MapBillingEndpoints();
         return app;
     }
 }

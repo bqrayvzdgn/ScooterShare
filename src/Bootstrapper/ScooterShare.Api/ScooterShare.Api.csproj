@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\BuildingBlocks\ScooterShare.BuildingBlocks.Infrastructure\ScooterShare.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Fleet\ScooterShare.Modules.Fleet\ScooterShare.Modules.Fleet.csproj" />
     <ProjectReference Include="..\..\Modules\Zones\ScooterShare.Modules.Zones\ScooterShare.Modules.Zones.csproj" />
+    <ProjectReference Include="..\..\Modules\Billing\ScooterShare.Modules.Billing\ScooterShare.Modules.Billing.csproj" />
     <ProjectReference Include="..\..\Modules\Identity\ScooterShare.Modules.Identity\ScooterShare.Modules.Identity.csproj" />
   </ItemGroup>
 
