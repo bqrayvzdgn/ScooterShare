@@ -72,6 +72,24 @@ public sealed class RuleSelfTests
     }
 
     [Fact]
+    public void ServiceReferences_WhenReferencingAModule_ReportsViolation()
+    {
+        // Alpha references the Beta module; for the Telemetry service any monolith reference is forbidden.
+        var violations = ArchitectureRules.ServiceReferencesOnlyBuildingBlocksAndOwnContracts(Alpha, "ScooterShare.Modules.Alpha.Contracts");
+
+        violations.ShouldContain(v => v.Contains("ScooterShare.Modules.Beta", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ServiceReferences_WhenReferencingAnotherModulesContracts_ReportsViolation()
+    {
+        // Beta references only BuildingBlocks and Beta.Contracts: fine for a module, but a service may not use them.
+        var violations = ArchitectureRules.ServiceReferencesOnlyBuildingBlocksAndOwnContracts(Beta, "ScooterShare.Telemetry.Contracts");
+
+        violations.ShouldHaveSingleItem().ShouldContain("ScooterShare.Modules.Beta.Contracts");
+    }
+
+    [Fact]
     public void InfrastructureDependencies_WhenAssemblyUsesEfAndMassTransit_ReportsViolation()
     {
         var infrastructure = typeof(BuildingBlocks.Infrastructure.Persistence.ModuleDbContext).Assembly;

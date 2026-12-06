@@ -46,6 +46,11 @@
     <PackageVersion Include="StackExchange.Redis" Version="2.13.23" />
   </ItemGroup>
 
+  <!-- MQTT client (MIT, .NET Foundation). Used only by the Telemetry service; the monolith never talks MQTT. -->
+  <ItemGroup>
+    <PackageVersion Include="MQTTnet" Version="5.2.0.1603" />
+  </ItemGroup>
+
   <!-- Messaging: MassTransit 8.x is Apache-2.0; v9+ is commercial (CLAUDE.md, ARCHITECTURE.md K7). Do not upgrade to 9. -->
   <ItemGroup>
     <PackageVersion Include="MassTransit" Version="8.5.12" />
@@ -65,6 +70,8 @@
 
   <!-- Integration tests: Testcontainers (MIT), Respawn (Apache-2.0) -->
   <ItemGroup>
+    <!-- Core package: generic ContainerBuilder for images without a dedicated module (Mosquitto). -->
+    <PackageVersion Include="Testcontainers" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />

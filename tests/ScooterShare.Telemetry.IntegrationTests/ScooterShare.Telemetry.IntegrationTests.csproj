@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Starts the real Telemetry host in memory (WebApplicationFactory) against real containers. -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- The tests play the scooters: real MQTT clients connecting to the real broker. -->
+    <PackageReference Include="MQTTnet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Services\ScooterShare.Telemetry\ScooterShare.Telemetry.csproj" />
+    <!-- Tests publish Fleet's real VehicleRegistered to prove Telemetry's [MessageUrn] copy receives it (K22).
+         Only the test references Fleet; the service itself never does. -->
+    <ProjectReference Include="..\..\src\Modules\Fleet\ScooterShare.Modules.Fleet.Contracts\ScooterShare.Modules.Fleet.Contracts.csproj" />
+    <ProjectReference Include="..\ScooterShare.TestInfrastructure\ScooterShare.TestInfrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

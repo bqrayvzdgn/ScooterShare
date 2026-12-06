@@ -15,6 +15,13 @@ internal static class SystemAssemblies
 
     public static Assembly Api => typeof(Program).Assembly;
 
+    /// <summary>The separate Telemetry host; loaded by name because it is not referenced by the API.</summary>
+    public static Assembly TelemetryService => Assembly.Load("ScooterShare.Telemetry");
+
+    public static Assembly TelemetryContracts => Assembly.Load(TelemetryContractsName);
+
+    public const string TelemetryContractsName = "ScooterShare.Telemetry.Contracts";
+
     public static IEnumerable<Assembly> BuildingBlocks =>
         All.Value.Where(a => a.GetName().Name!.StartsWith("ScooterShare.BuildingBlocks.", StringComparison.Ordinal));
 

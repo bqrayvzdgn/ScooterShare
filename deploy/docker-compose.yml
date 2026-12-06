@@ -44,13 +44,19 @@ services:
       retries: 20
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    # 2.1 or newer: the Dynamic Security plugin supports %u (username) patterns in ACLs only from 2.1 on.
+    # The plain "2" tag still points to 2.0.x, so the version is pinned.
+    image: eclipse-mosquitto:2.1.4-alpine
+    environment:
+      # Password of the Dynamic Security "admin" user, used once to create the config on an empty volume.
+      MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_ADMIN_PASSWORD:-dev-only-mqtt-admin-password}
     ports: ["1883:1883"]
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosqdata:/mosquitto/data
     healthcheck:
-      # Reading one message from the broker's own $SYS topic proves it accepts MQTT connections.
-      test: ["CMD-SHELL", "mosquitto_sub -h localhost -t '$$SYS/broker/uptime' -C 1 -W 3"]
+      # Reading one message from the broker's own $SYS topic proves it accepts logins; anonymous access is off.
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -u admin -P \"$$MOSQUITTO_DYNSEC_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 3"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -93,5 +99,27 @@ services:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  telemetry:
+    build:
+      context: ..
+      dockerfile: src/Services/ScooterShare.Telemetry/Dockerfile
+    profiles: ["app", "demo"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=telemetry;Username=${POSTGRES_USER:-scootershare};Password=${POSTGRES_PASSWORD:-scootershare}
+      ConnectionStrings__RabbitMq: amqp://${RABBITMQ_USER:-scootershare}:${RABBITMQ_PASSWORD:-scootershare}@rabbitmq:5672
+      Mqtt__Host: mosquitto
+      Mqtt__AdminPassword: ${MQTT_ADMIN_PASSWORD:-dev-only-mqtt-admin-password}
+      Mqtt__ServicePassword: ${MQTT_TELEMETRY_PASSWORD:-dev-only-mqtt-telemetry-password}
+      # Development default only; the simulator must use the same value to compute device passwords (K21).
+      Devices__ProvisioningSecret: ${DEVICE_PROVISIONING_SECRET:-dev-only-device-provisioning-secret-0123456789}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+    ports: ["8081:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mosquitto: { condition: service_healthy }
+
 volumes:
   pgdata:
+  mosqdata:

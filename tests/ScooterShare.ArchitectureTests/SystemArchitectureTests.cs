@@ -39,6 +39,19 @@ public sealed class SystemArchitectureTests
         AssertNoViolations(SystemAssemblies.Everything, ArchitectureRules.NoMqtt);
 
     [Fact]
+    public void TelemetryService_References_OnlyBuildingBlocksAndOwnContracts() =>
+        ArchitectureRules.ServiceReferencesOnlyBuildingBlocksAndOwnContracts(SystemAssemblies.TelemetryService, SystemAssemblies.TelemetryContractsName)
+            .ShouldBeEmpty();
+
+    [Fact]
+    public void TelemetryContracts_References_OnlyOtherContracts() =>
+        ArchitectureRules.ContractsReferenceOnlyContracts(SystemAssemblies.TelemetryContracts).ShouldBeEmpty();
+
+    [Fact]
+    public void TelemetryContracts_Dependencies_HaveNoInfrastructure() =>
+        ArchitectureRules.HasNoInfrastructureDependencies(SystemAssemblies.TelemetryContracts).ShouldBeEmpty();
+
+    [Fact]
     public void BuildingBlocks_References_HaveNoModulesOrHost() =>
         AssertNoViolations(SystemAssemblies.BuildingBlocks, ArchitectureRules.BuildingBlockIsIndependent);
 
