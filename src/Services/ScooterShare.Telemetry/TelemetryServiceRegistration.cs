@@ -54,6 +54,7 @@ internal static class TelemetryServiceRegistration
 
         // Ingestion (2.3): MQTT subscriber → bounded queue → batch writer (PostgreSQL + Outbox, then Redis).
         services.AddSingleton<IngestionQueue>();
+        services.AddSingleton<IngestionState>();
         services.AddScoped<TelemetryBatchPersister>();
         services.AddSingleton<VehicleStateCache>();
         services.AddHostedService<TelemetryBatchWriter>();
@@ -62,7 +63,8 @@ internal static class TelemetryServiceRegistration
         services.AddHealthChecks()
             .AddNpgSql(postgres, name: "postgres")
             .AddRedis(redis, name: "redis")
-            .AddCheck<BrokerAccessHealthCheck>("broker-access");
+            .AddCheck<BrokerAccessHealthCheck>("broker-access")
+            .AddCheck<IngestionHealthCheck>("mqtt-ingestion");
 
         builder.AddScooterShareMessaging(typeof(TelemetryServiceRegistration).Assembly);
         return builder;

@@ -41,6 +41,9 @@ public sealed class TelemetryIngestionTests(TelemetryServiceFixture fixture) : I
             because: "Telemetry should provision the scooter");
 
         _device = await TestMqttClients.ConnectDeviceAsync(fixture, _vehicleId, Ct);
+
+        // A previous test may have restarted the ingestion service.
+        await fixture.WaitUntilIngestionListensAsync(Ct);
     }
 
     public ValueTask DisposeAsync()
@@ -137,6 +140,7 @@ public sealed class TelemetryIngestionTests(TelemetryServiceFixture fixture) : I
 
         // Assert: the broker kept the QoS 1 message for the session and delivers it after the reconnect
         await WaitForPartitionAsync(seq: 1);
+        await fixture.WaitUntilIngestionListensAsync(Ct);
     }
 
     private TelemetryPayload Report(long seq, double lat = 40.99) => new()

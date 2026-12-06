@@ -27,6 +27,7 @@ namespace ScooterShare.Telemetry.Ingestion;
 /// </remarks>
 internal sealed partial class TelemetryIngestionService(
     IngestionQueue queue,
+    IngestionState state,
     IOptions<MqttOptions> mqttOptions,
     TimeProvider timeProvider,
     ILogger<TelemetryIngestionService> logger,
@@ -47,6 +48,7 @@ internal sealed partial class TelemetryIngestionService(
             connectionLogger);
 
         connection.Client.ApplicationMessageReceivedAsync += args => OnMessageAsync(args, stoppingToken);
+        state.Attach(connection);
 
         try
         {
@@ -55,6 +57,10 @@ internal sealed partial class TelemetryIngestionService(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Shutting down; unacknowledged messages stay with the broker and come back after the restart.
+        }
+        finally
+        {
+            state.Detach();
         }
     }
 

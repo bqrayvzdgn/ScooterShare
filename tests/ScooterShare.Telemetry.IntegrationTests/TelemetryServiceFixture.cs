@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using ScooterShare.Telemetry.Ingestion;
 using ScooterShare.Telemetry.Provisioning;
 using ScooterShare.TestInfrastructure;
 
@@ -46,6 +47,19 @@ public sealed class TelemetryServiceFixture : WebApplicationFactory<Program>, IA
             ready => ready,
             CancellationToken.None,
             because: "the Telemetry service should set up the broker roles at startup");
+
+        // ...and until ingestion is subscribed: before that the broker drops device messages (NoMatchingSubscribers).
+        await WaitUntilIngestionListensAsync(CancellationToken.None);
+    }
+
+    public Task WaitUntilIngestionListensAsync(CancellationToken cancellationToken)
+    {
+        var ingestion = Services.GetRequiredService<IngestionState>();
+        return Eventually.UntilAsync(
+            _ => Task.FromResult(ingestion.IsListening),
+            listening => listening,
+            cancellationToken,
+            because: "the Telemetry service should subscribe to device telemetry");
     }
 
     public override async ValueTask DisposeAsync()

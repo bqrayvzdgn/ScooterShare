@@ -27,6 +27,7 @@ internal sealed partial class MqttConnection : IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private volatile bool _subscribed;
 
     public MqttConnection(
         string name,
@@ -68,6 +69,9 @@ internal sealed partial class MqttConnection : IAsyncDisposable
         return builder.Build();
     }
 
+    /// <summary>Connected and every subscription granted: messages for this client are being delivered.</summary>
+    public bool IsReady => _subscribed && Client.IsConnected;
+
     public async Task EnsureConnectedAsync(CancellationToken cancellationToken)
     {
         if (Client.IsConnected)
@@ -83,6 +87,7 @@ internal sealed partial class MqttConnection : IAsyncDisposable
                 return;
             }
 
+            _subscribed = false;
             var result = await Client.ConnectAsync(_clientOptions, cancellationToken);
             if (result.ResultCode != MqttClientConnectResultCode.Success)
             {
@@ -107,6 +112,7 @@ internal sealed partial class MqttConnection : IAsyncDisposable
                 }
             }
 
+            _subscribed = true;
             LogConnected(_logger, _name, result.IsSessionPresent);
         }
         finally
