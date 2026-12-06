@@ -1,0 +1,150 @@
+{
+  "last_updated": "2026-12-06T00:00:00+03:00",
+  "ttl": 3600,
+  "version": "3.0",
+  "data": {
+    "geofencing_zones": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPolygon",
+            "coordinates": [
+              [
+                [
+                  [29.0215, 40.9915],
+                  [29.0255, 40.9915],
+                  [29.0255, 40.9935],
+                  [29.0215, 40.9935],
+                  [29.0215, 40.9915]
+                ]
+              ]
+            ]
+          },
+          "properties": {
+            "name": [
+              {
+                "text": "Kadıköy Rıhtım yaya bölgesi",
+                "language": "tr"
+              }
+            ],
+            "rules": [
+              {
+                "ride_start_allowed": false,
+                "ride_end_allowed": false,
+                "ride_through_allowed": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPolygon",
+            "coordinates": [
+              [
+                [
+                  [29.02, 40.977],
+                  [29.03, 40.977],
+                  [29.03, 40.983],
+                  [29.02, 40.983],
+                  [29.02, 40.977]
+                ]
+              ]
+            ]
+          },
+          "properties": {
+            "name": [
+              {
+                "text": "Moda sahil yavaş bölge",
+                "language": "tr"
+              }
+            ],
+            "rules": [
+              {
+                "ride_start_allowed": true,
+                "ride_end_allowed": true,
+                "ride_through_allowed": true,
+                "maximum_speed_kph": 10
+              }
+            ]
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPolygon",
+            "coordinates": [
+              [
+                [
+                  [29.0315, 40.983],
+                  [29.0355, 40.983],
+                  [29.0355, 40.986],
+                  [29.0315, 40.986],
+                  [29.0315, 40.983]
+                ]
+              ]
+            ]
+          },
+          "properties": {
+            "name": [
+              {
+                "text": "Yoğurtçu Parkı",
+                "language": "tr"
+              }
+            ],
+            "rules": [
+              {
+                "ride_start_allowed": false,
+                "ride_end_allowed": false,
+                "ride_through_allowed": true,
+                "maximum_speed_kph": 15
+              }
+            ]
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPolygon",
+            "coordinates": [
+              [
+                [
+                  [29.005, 40.97],
+                  [29.055, 40.97],
+                  [29.055, 41.01],
+                  [29.005, 41.01],
+                  [29.005, 40.97]
+                ]
+              ]
+            ]
+          },
+          "properties": {
+            "name": [
+              {
+                "text": "Kadıköy hizmet alanı",
+                "language": "tr"
+              }
+            ],
+            "rules": [
+              {
+                "ride_start_allowed": true,
+                "ride_end_allowed": true,
+                "ride_through_allowed": true,
+                "maximum_speed_kph": 25
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "global_rules": [
+      {
+        "ride_start_allowed": false,
+        "ride_end_allowed": false,
+        "ride_through_allowed": true
+      }
+    ]
+  }
+}
