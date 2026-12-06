@@ -118,13 +118,22 @@ internal sealed class Vehicle : AggregateRoot<VehicleId>
     /// <summary>
     /// Records a position report from the device. The first report of a new vehicle is the MDS <c>located</c>
     /// event (<c>unknown → available</c>); later reports only move the vehicle and never change its state.
-    /// Telemetry (2.3) calls this for every accepted report; until then the dev seed does.
+    /// Telemetry's throttled <c>VehiclePositionChanged</c> (2.3) and the dev seed call this.
     /// </summary>
+    /// <remarks>
+    /// A report older than the last one is ignored: events can arrive out of order (Outbox retries, redelivery), and
+    /// an old position must not overwrite a newer one.
+    /// </remarks>
     public Result ReportLocation(GeoPoint location, int batteryPct, DateTimeOffset at, string source)
     {
         if (batteryPct is < 0 or > 100)
         {
             return FleetErrors.InvalidBatteryLevel;
+        }
+
+        if (LastSeenAt is { } lastSeen && at < lastSeen)
+        {
+            return Result.Success();
         }
 
         LastLocation = location;

@@ -50,7 +50,7 @@ internal sealed partial class VehicleRegisteredConsumer : IdempotentConsumer<Veh
         await _brokerAccess.EnsureClientAsync(username, password, "Scooter", [BrokerAccessPolicy.DeviceRole], cancellationToken);
 
         var now = _timeProvider.GetUtcNow();
-        var device = await DbContext.Devices.SingleOrDefaultAsync(d => d.VehicleId == message.VehicleId, cancellationToken);
+        var device = await DbContext.Devices.SingleOrDefaultAsync(d => d.Id == message.VehicleId, cancellationToken);
         if (device is null)
         {
             DbContext.Devices.Add(Device.Provisioned(message.VehicleId, message.OccurredAt, now));

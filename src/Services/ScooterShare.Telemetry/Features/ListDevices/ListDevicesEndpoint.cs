@@ -33,8 +33,8 @@ internal sealed class ListDevicesEndpoint : IEndpoint
         var devices = await db.Devices
             .AsNoTracking()
             .OrderBy(d => d.ProvisionedAt)
-            .ThenBy(d => d.VehicleId)
-            .Select(d => new ProvisionedDevice(d.VehicleId, d.MqttUsername, d.ProvisionedAt))
+            .ThenBy(d => d.Id)
+            .Select(d => new ProvisionedDevice(d.Id, d.MqttUsername, d.ProvisionedAt))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(new ProvisionedDevicesResponse(devices));

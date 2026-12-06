@@ -18,7 +18,7 @@ public sealed class ListDevicesTests(TelemetryServiceFixture fixture)
         // Arrange
         var vehicleId = Guid.CreateVersion7();
         await fixture.FleetBus.PublishAsync(
-            new FleetVehicleRegistered { VehicleId = vehicleId, VehicleTypeId = Guid.CreateVersion7(), OccurredAt = DateTimeOffset.UtcNow },
+            new FleetVehicleRegistered { VehicleId = vehicleId, VehicleTypeId = Guid.CreateVersion7(), OccurredAt = TimeProvider.System.GetUtcNow() },
             Ct);
         using var http = fixture.CreateClient();
 

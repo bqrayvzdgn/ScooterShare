@@ -1,10 +1,12 @@
-using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MQTTnet;
 using MQTTnet.Protocol;
 using ScooterShare.Telemetry.Contracts.Devices;
 using ScooterShare.Telemetry.Contracts.Mqtt;
+using ScooterShare.Telemetry.Infrastructure;
 using ScooterShare.Telemetry.Provisioning;
+using ScooterShare.TestInfrastructure;
 
 namespace ScooterShare.Telemetry.IntegrationTests;
 
@@ -16,8 +18,6 @@ namespace ScooterShare.Telemetry.IntegrationTests;
 [Trait("Category", "Integration")]
 public sealed class MqttAclTests(TelemetryServiceFixture fixture) : IAsyncLifetime
 {
-    private static readonly TimeSpan DeliveryTimeout = TimeSpan.FromSeconds(10);
-
     private readonly Guid _vehicleA = Guid.CreateVersion7();
     private readonly Guid _vehicleB = Guid.CreateVersion7();
 
@@ -63,27 +63,10 @@ public sealed class MqttAclTests(TelemetryServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Publish_ToOwnTelemetryTopic_IsDeliveredToTelemetryService()
+    public async Task Publish_ToOwnTelemetryTopic_IsReceivedByTelemetryService()
     {
-        // Arrange: the service listens the way ingestion will (shared subscription, step 2.3)
-        using var service = await TestMqttClients.ConnectServiceAsync(fixture, Ct);
-        var received = new TaskCompletionSource<MqttApplicationMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        service.ApplicationMessageReceivedAsync += args =>
-        {
-            if (args.ApplicationMessage.Topic == MqttTopics.Telemetry(_vehicleA))
-            {
-                received.TrySetResult(args.ApplicationMessage);
-            }
-
-            return Task.CompletedTask;
-        };
-        var subscribed = await service.SubscribeAsync(
-            new MqttClientSubscribeOptionsBuilder()
-                .WithTopicFilter($"$share/{BrokerAccessPolicy.SharedSubscriptionGroup}/{MqttTopics.Root}/+/telemetry", MqttQualityOfServiceLevel.AtLeastOnce)
-                .Build(),
-            Ct);
-        subscribed.Items.ShouldHaveSingleItem().ResultCode.ShouldBe(MqttClientSubscribeResultCode.GrantedQoS1);
-
+        // Arrange: the running service listens through its $share subscription (any second subscriber in the same
+        // group would only get some of the messages, so the test checks what the service stored instead)
         using var device = await TestMqttClients.ConnectDeviceAsync(fixture, _vehicleA, Ct);
 
         // Act
@@ -91,8 +74,18 @@ public sealed class MqttAclTests(TelemetryServiceFixture fixture) : IAsyncLifeti
 
         // Assert
         result.ReasonCode.ShouldBe(MqttClientPublishReasonCode.Success);
-        var message = await received.Task.WaitAsync(DeliveryTimeout, Ct);
-        Encoding.UTF8.GetString(message.Payload).ShouldContain("\"v\":1");
+        await Eventually.UntilAsync(
+            async _ =>
+            {
+                await using var scope = fixture.Services.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<TelemetryDbContext>();
+                return await db.Database
+                    .SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM telemetry.telemetry_points WHERE vehicle_id = {_vehicleA}")
+                    .SingleAsync(Ct);
+            },
+            rows => rows == 1,
+            Ct,
+            because: "the Telemetry service should receive and store the report");
     }
 
     [Fact]
@@ -163,7 +156,7 @@ public sealed class MqttAclTests(TelemetryServiceFixture fixture) : IAsyncLifeti
     private static MqttApplicationMessage Telemetry(string topic) =>
         new MqttApplicationMessageBuilder()
             .WithTopic(topic)
-            .WithPayload("""{"v":1,"epoch":1,"seq":1}""")
+            .WithPayload($$"""{"v":1,"epoch":1,"seq":1,"ts":"2026-12-06T12:00:00Z","lat":40.99,"lon":29.03,"accM":5,"speedKph":0,"batteryPct":80,"locked":true}""")
             .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
             .Build();
 

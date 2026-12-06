@@ -13,13 +13,27 @@ internal sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
         ArgumentNullException.ThrowIfNull(builder);
 
         builder.ToTable("devices");
-        builder.HasKey(d => d.VehicleId);
-        builder.Property(d => d.VehicleId).ValueGeneratedNever();
+        builder.HasKey(d => d.Id);
+        builder.Property(d => d.Id).HasColumnName("vehicle_id").ValueGeneratedNever();
+        builder.Ignore(d => d.VehicleId);
 
         builder.Property(d => d.MqttUsername).HasMaxLength(Device.MaxUsernameLength).IsRequired();
         builder.HasIndex(d => d.MqttUsername).IsUnique().HasDatabaseName(MqttUsernameIndexName);
 
         builder.Property(d => d.RegisteredAt).IsRequired();
         builder.Property(d => d.ProvisionedAt).IsRequired();
+
+        builder.Property(d => d.LastEpoch);
+        builder.Property(d => d.LastSeq);
+        builder.Property(d => d.LastReportedLat);
+        builder.Property(d => d.LastReportedLon);
+        builder.Property(d => d.LastReportedAt);
+        builder.Property(d => d.LastReportedLocked);
+
+        // xmin: PostgreSQL's hidden row version. With several Telemetry replicas two batches may update the same
+        // device; EF then refuses the second UPDATE instead of silently losing the first.
+        builder.Property<uint>("xmin").IsRowVersion();
+
+        builder.Ignore(d => d.DomainEvents);
     }
 }

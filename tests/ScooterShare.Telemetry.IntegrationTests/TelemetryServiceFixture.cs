@@ -25,6 +25,8 @@ public sealed class TelemetryServiceFixture : WebApplicationFactory<Program>, IA
 
     public string PostgresConnectionString => _infrastructure.PostgresConnectionString;
 
+    public string RedisConnectionString => _infrastructure.RedisConnectionString;
+
     /// <summary>Publishes as the monolith would; started once the containers are up.</summary>
     public FleetSideBus FleetBus => _fleetBus ?? throw new InvalidOperationException("The fixture is not initialized.");
 
@@ -67,6 +69,7 @@ public sealed class TelemetryServiceFixture : WebApplicationFactory<Program>, IA
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Postgres", _infrastructure.PostgresConnectionString);
         builder.UseSetting("ConnectionStrings:RabbitMq", _infrastructure.RabbitMqConnectionString);
+        builder.UseSetting("ConnectionStrings:Redis", _infrastructure.RedisConnectionString);
         builder.UseSetting("Mqtt:Host", _mosquitto.Host);
         builder.UseSetting("Mqtt:Port", _mosquitto.Port.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Mqtt:AdminUsername", MosquittoContainer.AdminUsername);

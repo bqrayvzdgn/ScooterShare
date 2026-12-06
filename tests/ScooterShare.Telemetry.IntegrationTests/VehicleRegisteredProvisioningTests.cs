@@ -38,7 +38,7 @@ public sealed class VehicleRegisteredProvisioningTests(TelemetryServiceFixture f
 
         // Assert
         var device = await Eventually.UntilAsync(
-            _ => QueryAsync(db => db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.VehicleId == registered.VehicleId, Ct)),
+            _ => QueryAsync(db => db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.Id == registered.VehicleId, Ct)),
             d => d is not null,
             Ct,
             because: "Telemetry should store the device after provisioning it on the broker");
@@ -72,7 +72,7 @@ public sealed class VehicleRegisteredProvisioningTests(TelemetryServiceFixture f
         var inboxRows = await QueryAsync(db => db.Set<InboxMessage>().AsNoTracking().CountAsync(m => m.MessageId == registered.EventId, Ct));
         inboxRows.ShouldBe(1);
 
-        var rows = await QueryAsync(db => db.Devices.AsNoTracking().CountAsync(d => d.VehicleId == registered.VehicleId, Ct));
+        var rows = await QueryAsync(db => db.Devices.AsNoTracking().CountAsync(d => d.Id == registered.VehicleId, Ct));
         rows.ShouldBe(1);
 
         using var client = await TestMqttClients.ConnectDeviceAsync(fixture, registered.VehicleId, Ct);
@@ -98,7 +98,7 @@ public sealed class VehicleRegisteredProvisioningTests(TelemetryServiceFixture f
             Ct,
             because: "both events should be processed");
 
-        var rows = await QueryAsync(db => db.Devices.AsNoTracking().CountAsync(d => d.VehicleId == vehicleId, Ct));
+        var rows = await QueryAsync(db => db.Devices.AsNoTracking().CountAsync(d => d.Id == vehicleId, Ct));
         rows.ShouldBe(1);
 
         using var client = await TestMqttClients.ConnectDeviceAsync(fixture, vehicleId, Ct);

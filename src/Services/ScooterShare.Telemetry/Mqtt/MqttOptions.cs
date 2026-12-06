@@ -30,6 +30,17 @@ internal sealed class MqttOptions
     [MinLength(12)]
     public string ServicePassword { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Client ID of the ingestion connection. It must stay the same across restarts: the broker keeps the persistent
+    /// session (and the messages queued while the service was down) under this ID. Each replica needs its own.
+    /// </summary>
+    [Required]
+    public string IngestClientId { get; set; } = "telemetry-ingest-1";
+
+    /// <summary>How long the broker keeps the ingestion session (and queues device messages) while Telemetry is down.</summary>
+    [Range(typeof(TimeSpan), "00:00:00", "1.00:00:00")]
+    public TimeSpan IngestSessionExpiry { get; set; } = TimeSpan.FromHours(1);
+
     /// <summary>How long to wait for the broker to answer one admin command.</summary>
     [Range(typeof(TimeSpan), "00:00:01", "00:01:00")]
     public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromSeconds(10);
