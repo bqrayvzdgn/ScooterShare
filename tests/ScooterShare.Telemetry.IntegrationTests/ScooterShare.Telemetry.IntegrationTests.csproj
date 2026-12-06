@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <!-- The tests play the scooters: real MQTT clients connecting to the real broker. -->
     <PackageReference Include="MQTTnet" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
 
   <ItemGroup>
@@ -16,6 +17,9 @@
     <!-- Tests publish Fleet's real VehicleRegistered to prove Telemetry's [MessageUrn] copy receives it (K22).
          Only the test references Fleet; the service itself never does. -->
     <ProjectReference Include="..\..\src\Modules\Fleet\ScooterShare.Modules.Fleet.Contracts\ScooterShare.Modules.Fleet.Contracts.csproj" />
+    <!-- The simulator's ScooterDevice is the "real firmware" in these tests (ARCHITECTURE.md §16). The alias keeps its
+         generated Program class from clashing with the Telemetry service's Program. -->
+    <ProjectReference Include="..\..\src\Tools\ScooterShare.Simulator\ScooterShare.Simulator.csproj" Aliases="simulator" />
     <ProjectReference Include="..\ScooterShare.TestInfrastructure\ScooterShare.TestInfrastructure.csproj" />
   </ItemGroup>
 

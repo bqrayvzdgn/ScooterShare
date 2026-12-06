@@ -41,6 +41,7 @@ Requirements: .NET 10 SDK, Docker.
 docker compose -f deploy/docker-compose.yml up -d     # infrastructure
 dotnet build
 dotnet test                                           # needs Docker (Testcontainers)
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build   # everything + simulated scooters
 ```
 
 The broker allows no anonymous clients. Each scooter logs in with its vehicle ID and a password derived from

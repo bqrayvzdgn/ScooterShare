@@ -441,6 +441,52 @@
           }
         }
       ]
+    },
+    {
+      "name": "Telemetry",
+      "description": "The separate Telemetry service (port 8081). Internal endpoints, no authentication.",
+      "item": [
+        {
+          "name": "List devices",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{telemetryBaseUrl}}/devices",
+              "host": [
+                "{{telemetryBaseUrl}}"
+              ],
+              "path": [
+                "devices"
+              ]
+            },
+            "description": "Every scooter that has an MQTT broker user (created when Fleet registers the vehicle). The simulator reads this list to know which scooters to play. No secrets: a device password can only be derived with the provisioning secret.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{telemetryBaseUrl}}/health",
+              "host": [
+                "{{telemetryBaseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "PostgreSQL and broker access (roles and service user set up on the broker).",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
     }
   ]
 }

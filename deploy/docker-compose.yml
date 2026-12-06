@@ -120,6 +120,27 @@ services:
       rabbitmq: { condition: service_healthy }
       mosquitto: { condition: service_healthy }
 
+  # Plays every provisioned scooter over MQTT (ARCHITECTURE.md §16). It reads the device list from Telemetry and
+  # retries until Telemetry answers, so "started" is enough here.
+  simulator:
+    build:
+      context: ..
+      dockerfile: src/Tools/ScooterShare.Simulator/Dockerfile
+    profiles: ["demo"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Simulator__TelemetryBaseUrl: http://telemetry:8080/
+      # Must match Telemetry's Devices__ProvisioningSecret: each scooter derives its MQTT password from it (K21).
+      Simulator__ProvisioningSecret: ${DEVICE_PROVISIONING_SECRET:-dev-only-device-provisioning-secret-0123456789}
+      Simulator__StateDirectory: /data
+      Simulator__Device__MqttHost: mosquitto
+    volumes:
+      - simstate:/data
+    depends_on:
+      telemetry: { condition: service_started }
+      mosquitto: { condition: service_healthy }
+
 volumes:
   pgdata:
   mosqdata:
+  simstate:

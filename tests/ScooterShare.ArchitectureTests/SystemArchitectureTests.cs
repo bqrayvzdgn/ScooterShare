@@ -44,6 +44,13 @@ public sealed class SystemArchitectureTests
             .ShouldBeEmpty();
 
     [Fact]
+    public void Simulator_References_OnlyTheDeviceContract() =>
+        ArchitectureRules.ReferencesOnly(
+                SystemAssemblies.Simulator,
+                new HashSet<string>(StringComparer.Ordinal) { SystemAssemblies.TelemetryContractsName, SystemAssemblies.BuildingBlocksContractsName })
+            .ShouldBeEmpty();
+
+    [Fact]
     public void TelemetryContracts_References_OnlyOtherContracts() =>
         ArchitectureRules.ContractsReferenceOnlyContracts(SystemAssemblies.TelemetryContracts).ShouldBeEmpty();
 

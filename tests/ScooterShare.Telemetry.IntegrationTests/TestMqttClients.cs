@@ -1,7 +1,10 @@
 using MQTTnet;
 using MQTTnet.Adapter;
 using MQTTnet.Formatter;
+using Microsoft.Extensions.DependencyInjection;
 using ScooterShare.Telemetry.Contracts.Devices;
+using ScooterShare.Telemetry.Contracts.Mqtt;
+using ScooterShare.Telemetry.Provisioning;
 
 namespace ScooterShare.Telemetry.IntegrationTests;
 
@@ -17,6 +20,31 @@ internal static class TestMqttClients
 
     public static Task<IMqttClient> ConnectServiceAsync(TelemetryServiceFixture fixture, CancellationToken cancellationToken) =>
         ConnectAsync(fixture, TelemetryServiceFixture.ServiceUsername, TelemetryServiceFixture.ServicePassword, cancellationToken);
+
+    public const string ObserverUsername = "test-observer";
+    private const string ObserverPassword = "integration-test-observer-password";
+
+    /// <summary>
+    /// A test-only client that may read every device topic directly. The Telemetry service itself only reads through
+    /// <c>$share</c> subscriptions, and MQTT never delivers retained messages to shared subscriptions, so checking the
+    /// retained <c>status</c> needs a plain subscriber.
+    /// </summary>
+    public static async Task<IMqttClient> ConnectObserverAsync(TelemetryServiceFixture fixture, CancellationToken cancellationToken)
+    {
+        var brokerAccess = fixture.Services.GetRequiredService<BrokerAccessManager>();
+        await brokerAccess.EnsureRoleAsync(
+            new BrokerRole(
+                ObserverUsername,
+                "Integration tests: reads every device topic.",
+                AllowWildcardSubscriptions: true,
+                [
+                    new BrokerAcl("subscribePattern", $"{MqttTopics.Root}/#"),
+                    new BrokerAcl("publishClientReceive", $"{MqttTopics.Root}/#"),
+                ]),
+            cancellationToken);
+        await brokerAccess.EnsureClientAsync(ObserverUsername, ObserverPassword, "Test observer", [ObserverUsername], cancellationToken);
+        return await ConnectAsync(fixture, ObserverUsername, ObserverPassword, cancellationToken);
+    }
 
     /// <summary>Connects and fails the test if the broker refuses the login.</summary>
     public static async Task<IMqttClient> ConnectAsync(TelemetryServiceFixture fixture, string? username, string? password, CancellationToken cancellationToken)

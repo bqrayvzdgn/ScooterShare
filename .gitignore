@@ -484,3 +484,6 @@ $RECYCLE.BIN/
 # Local secrets
 .env
 deploy/.env
+
+# Simulator device state when run locally (dotnet run)
+simulator-state/

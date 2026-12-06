@@ -47,7 +47,7 @@ Bu tablo projenin ikinci pusulasıdır: bir adım, tablodaki en az bir satırı 
 
 | Alan | Projede nasıl kanıtlanır | Adımlar | Kanıt (test / dosya) | Durum |
 |---|---|---|---|---|
-| **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile) | Kısmen |
+| **Test** — xUnit, entegrasyon testi, Testcontainers | Birim testleri saf domain üzerinde; entegrasyon testleri gerçek PostgreSQL/RabbitMQ/Redis/Mosquitto konteynerleriyle; Respawn, `FakeTimeProvider`, kasıtlı ihlal testleri; CI'da kapsama raporu | 0.4, 0.5, 0.6, 1.4, 2.1, 2.2, her adım, 6.5 | `OutboxInboxTests`, `FleetSeedTests`, `RuleSelfTests`, `NearbyVehiclesTests` (gerçek Redis konteyneri), `MqttAclTests` (gerçek Mosquitto konteyneri, repodaki `mosquitto.conf` ile), `SimulatorMessagesTests` (retained status, LWT, `FakeTimeProvider` ile periyodik rapor) | Kısmen |
 | **Mesajlaşma** — Outbox/Inbox, idempotency, yarış durumları | Kendi Outbox/Inbox'ımız (K4); `Idempotency-Key`; çift kiralama yarışı (K6); tekrar/sırasız MQTT; çok replikada `SKIP LOCKED` | 0.5, 2.4, 2.7, 4.1, 4.2, 7.5 | `OutboxInboxTests`, `DoubleRentalRaceTests`, `MqttDuplicateAndOrderingTests` | Kısmen |
 | **Güvenlik** — JWT ve refresh token | JWT + refresh token rotasyonu ve yeniden kullanım tespiti (K12, K14); rol tabanlı yetki (sürücü/operatör), rate limiting; MQTT ACL; Kubernetes Secret | 1.1, 2.1, 5.3, 7.2 | Identity entegrasyon testleri, `MqttAclTests` (cihaz başka cihazın topic'ine yazınca `NotAuthorized`), `AuthorizationTests` | Kısmen |
 | **Veritabanı ve izleme** — performans, PostGIS, OpenTelemetry, yük testi | PostGIS bölge sorguları + GiST indeksi; partition'lı telemetri tablosu; `EXPLAIN ANALYZE` ile sorgu analizi; OTel trace/metrik (HTTP→RabbitMQ→MQTT); k6 yük testi ve önce/sonra ölçümleri; kümede Prometheus/Grafana/Loki/Tempo ile kalıcı izleme, dashboard ve alarmlar | 0.3, 1.4, 2.3, 3.1, 3.2, 5.2, 6.4, 7.6 | `NearbyVehiclesTests.GetNearby_WhenRedisIsUnreachable_FallsBackToPostGis` (PostGIS sorgusu + GiST indeksi), `docs/performance.md`, k6 betikleri, `deploy/observability/` (dashboard + alarm kuralları) | Kısmen |
@@ -697,7 +697,7 @@ Mosquitto **2.1** gerekir: `%u` deseni Dynamic Security'de 2.1 ile geldi; `eclip
 }
 ```
 
-Tüm payload'lar Telemetry'de şema doğrulamasından geçer; geçemeyen mesaj `telemetry.mqtt.invalid_total` metriğini artırır ve loglanır, hattı durdurmaz.
+Payload tipleri `Telemetry.Contracts/Mqtt/Payloads` içindedir (simülatör ve Telemetry aynı tipleri kullanır, alan adları `MqttPayloadsTests` ile korunur). Tüm payload'lar Telemetry'de şema doğrulamasından geçer; geçemeyen mesaj `telemetry.mqtt.invalid_total` metriğini artırır ve loglanır, hattı durdurmaz.
 
 ---
 
@@ -837,6 +837,7 @@ E-scooter-sharing/
 │   │
 │   ├── Services/
 │   │   ├── ScooterShare.Telemetry/              # Worker + küçük HTTP API (rota sorgusu, sağlık)
+│   │   │   ├── Features/                        # küçük HTTP API: ListDevices/ (simülatör için, K23)
 │   │   │   ├── Mqtt/                            # bağlantı, abonelik, yeniden bağlanma, Dynamic Security istemcisi
 │   │   │   ├── Provisioning/                    # broker rolleri (ACL), cihaz kullanıcısı üretimi
 │   │   │   ├── IntegrationEventHandlers/        # VehicleRegisteredConsumer; Contracts/ altında monolit eventlerinin kopyaları (K22)
@@ -847,10 +848,11 @@ E-scooter-sharing/
 │   │   └── ScooterShare.Telemetry.Contracts/    # Telemetry eventleri + DeviceCommandRequested + MQTT payload DTO'ları
 │   │
 │   └── Tools/
-│       └── ScooterShare.Simulator/              # Konsol uygulaması
-│           ├── ScooterDevice.cs                 # Tek sanal cihaz (testlerde de kullanılır)
-│           ├── Behaviors/                       # Hareket, GPS gürültüsü, kaos (kopma, tekrar, sırasızlık, ack kaybı)
-│           └── appsettings.json                 # cihaz sayısı, şehir kutusu, kaos oranları
+│       └── ScooterShare.Simulator/              # Küçük host (yalnızca /health); sadece Telemetry.Contracts'a referans verir
+│           ├── Devices/ScooterDevice.cs         # Tek sanal cihaz: bağlanma, LWT, retained status, telemetri (testlerde de kullanılır)
+│           ├── Simulation/                      # Cihaz keşfi (GET /devices), cihaz başına kalıcı durum (epoch, konum)
+│           ├── Behaviors/                       # (2.7+) Hareket, GPS gürültüsü, kaos (kopma, tekrar, sırasızlık, ack kaybı)
+│           └── appsettings.json                 # cihaz sayısı, başlangıç alanı, aralıklar, kaos oranları
 │
 └── tests/
     ├── ScooterShare.ArchitectureTests/
@@ -859,14 +861,18 @@ E-scooter-sharing/
     ├── ScooterShare.Modules.Fleet.IntegrationTests/
     ├── ... (her modül için aynı ikili)
     ├── ScooterShare.Telemetry.Tests/
-    ├── ScooterShare.Telemetry.IntegrationTests/
+    ├── ScooterShare.Telemetry.IntegrationTests/ # gerçek Mosquitto; simülatörün ScooterDevice'ı "cihaz" olarak kullanılır
+    ├── ScooterShare.Simulator.Tests/
     └── ScooterShare.EndToEndTests/
 ```
 
 **Neden modül başına iki proje (Contracts + implementasyon)?** Domain/Application/Infrastructure şeklinde dörde bölmek her modülü 4 projeye, toplamı 25+ projeye çıkarır ve sınır korumasına katkısı azdır. Asıl sınır **modüller arasındadır**; bunu `internal` + ayrı Contracts projesi + mimari testler zaten sağlar. Modül içi katmanlar klasörle ayrılır.
 
 ### Simülatör davranışları
-- Belirlenen şehir kutusunda (varsayılan: İstanbul Kadıköy) N scooter'ı rastgele konumlarda başlatır.
+- Hangi scooter'ları oynayacağını Telemetry'nin `GET /devices` ucundan öğrenir (30 sn'de bir, en fazla `MaxDevices`; K23). Her cihaz şifresini provisioning sırrından kendisi türetir (K21).
+- Yeni bir scooter'ı başlangıç alanında (varsayılan: Kadıköy merkezli 1,5 km'lik daire) rastgele bir konuma park eder.
+- Cihaz başına durum (`epoch` sayacı, konum, batarya) bir JSON dosyasında kalıcıdır (compose'da `simstate` volume'ü); her açılışta `epoch` 1 artar, böylece yeniden başlatma sonrası mesajlar eski sayılmaz (9.5).
+- Bağlanırken `status` topic'ine retained `{"online":false}` LWT'si bırakır, bağlanınca retained `{"online":true}` ve bir `boot` olayı yayınlar, parkta 30 sn'de bir telemetri gönderir. Kapanırken kendisi `online:false` yayınlar (temiz DISCONNECT LWT'yi tetiklemez).
 - `unlock` gelince yolculuk moduna geçer, rastgele bir rota boyunca 10-20 km/s hızla hareket eder; `set_speed_limit`'e uyar; `lock` ile durur.
 - Kaos ayarları (`appsettings.json` ya da komut satırı): `AckDropRate`, `AckDelayMs`, `DuplicateRate`, `ReorderRate`, `DisconnectRate`, `GpsNoiseM`, `GpsSpikeRate`. Böylece her zor problem demo sırasında canlı tetiklenebilir.
 - `ScooterDevice` sınıfı uçtan uca testlerde de kullanılır: test kodu sanal cihazı doğrudan kontrol eder ("bu ack'i düşür").
@@ -885,9 +891,9 @@ E-scooter-sharing/
 | `mailpit` | `axllent/mailpit` | 8025 (UI), 1025 (SMTP) | Bildirim e-postaları |
 | `api` | (build) | 8080 | Modüler monolit |
 | `telemetry` | (build) | 8081 | `profiles: [app, demo]`; cihaz kullanıcılarını üretir (2.1) |
-| `simulator` | (build) | — | `profiles: [demo]` ile isteğe bağlı |
+| `simulator` | (build) | — | `profiles: [demo]`; cihazları Telemetry'den bulur (K23), durumu `simstate` volume'ünde |
 
-`docker compose --profile demo up` → tüm sistem + 50 sanal scooter.
+`docker compose --profile demo up` → tüm sistem + kayıtlı her scooter için bir sanal cihaz (en fazla 50).
 
 ---
 
@@ -1011,3 +1017,4 @@ M2'den sonra başlar. Hedef ortam **yerel bir kind kümesidir** (K18); bulut sa�
 | **K20** | Fleet'in Redis GEO okuma modeli, Fleet'in **kendi** `VehicleStateChanged` eventini tüketerek güncellenir; tüketici aracın satırını yeniden okur. Redis erişilemezse `GET /vehicles/nearby` PostGIS'e düşer | Outbox, değişiklik commit olduktan sonra eventin yayınlanmasını garanti eder; `SaveChanges` sonrası doğrudan Redis yazısı süreç çökerse kaybolurdu. Satırı yeniden okumak tekrar/sıra sorununu ortadan kaldırır. PostGIS yedeği §12'deki "Redis kaybolursa sistem yavaşlar ama veri kaybetmez" sözünü kodla tutar | Harita milisaniyeler değil, RabbitMQ gecikmesi kadar geride kalabilir; her durum değişikliği bir mesaj daha demektir. Redis yokken her arama PostgreSQL'e gider (`fleet.nearby.fallbacks` ile izlenir) (proje sahibinin seçimi, 05.12.2026) |
 | **K21** | MQTT kimlik doğrulama ve ACL için Mosquitto **Dynamic Security** eklentisi (2.1+); cihaz şifresi `Base64Url(HMACSHA256(ProvisioningSecret, vehicleId))` ile **türetilir**. Telemetry, `VehicleRegistered`'ı alınca cihazı broker'a ekler | Seed araç ID'leri rastgele (UUIDv7), elle üretilen `passwd` dosyası yeni araçta broker'ın yeniden yüklenmesini isterdi. Dynamic Security kullanıcıları çalışma anında ekler, `%u` deseniyle tek bir `device` rolü tüm cihazlara yeter. Türetilmiş şifre sayesinde simülatör şifreyi kimseye sormadan hesaplar, hiçbir yerde şifre saklanmaz | Sırrı bilen her cihazın şifresini hesaplayabilir (ana anahtar gibi korunmalı; gerçekte fabrikada cihaz başına rastgele kimlik veya sertifika olur). Telemetry'nin admin şifresi broker'ın tamamını yönetebilir. Telemetry kuyruğu oluşmadan önce yayınlanmış `VehicleRegistered` eventleri kaybolur; eski bir geliştirme veritabanı için `docker compose down -v` gerekir (proje sahibinin seçimi, 06.12.2026) |
 | **K22** | Telemetry, monolit eventlerini kendi kopyalarıyla alır: kopya `public`'tir ve yayıncının adlarını taşır (`[EntityName]` + `[MessageUrn]`, ör. `ScooterShare.Modules.Fleet.Contracts:VehicleRegistered`) | Telemetry monolitin hiçbir projesine (başka modülün `.Contracts`'ı dahil) referans veremez; MassTransit CLR tipine değil exchange adına ve mesaj URN'üne bakar. Kopya `public` olmalı: MassTransit public olmayan mesaj tipini geçici sayar ve exchange'i `durable=false` açar, bu da Fleet'in aynı exchange'i `durable=true` açmasını RabbitMQ'da reddettirip yayını kilitler | Alan listesi iki yerde; uyumu `VehicleRegisteredProvisioningTests` (ayrı bir bus Fleet'in gerçek tipini yayınlar) korur. Event şeması zaten yalnızca büyüyebildiği için (CLAUDE.md) kopya eski kalsa da bozulmaz |
+| **K23** | Simülatör hangi scooter'ları oynayacağını Telemetry'nin `GET /devices` ucundan öğrenir | Seed araç ID'leri rastgele (UUIDv7); simülatör monolite veya veritabanına bağlanamaz (yalnızca `Telemetry.Contracts`, mimari testle korunur). Listeyi zaten tutan tek yer Telemetry'nin `devices` tablosu. Liste sır içermez: şifre yalnızca provisioning sırrıyla türetilir | Telemetry'de kimlik doğrulamasız bir iç uç; üretimde iç ağda kalmalı. Yeni araç en geç bir keşif aralığı (30 sn) sonra simüle edilir |

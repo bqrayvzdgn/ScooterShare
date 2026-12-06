@@ -10,6 +10,8 @@
     <!-- The Telemetry service is a separate host, so it is not reachable from the API; it is referenced directly.
          The alias keeps its generated Program class from clashing with the API's Program. -->
     <ProjectReference Include="..\..\src\Services\ScooterShare.Telemetry\ScooterShare.Telemetry.csproj" Aliases="telemetry" />
+    <!-- The simulator is a separate host too (a stand-in for device firmware); same alias reason. -->
+    <ProjectReference Include="..\..\src\Tools\ScooterShare.Simulator\ScooterShare.Simulator.csproj" Aliases="simulator" />
     <!-- Deliberately broken sample modules: prove each rule actually fails on a violation. -->
     <ProjectReference Include="..\ArchitectureFixtures\ScooterShare.Modules.Alpha\ScooterShare.Modules.Alpha.csproj" />
     <ProjectReference Include="..\ArchitectureFixtures\ScooterShare.Modules.Beta\ScooterShare.Modules.Beta.csproj" />

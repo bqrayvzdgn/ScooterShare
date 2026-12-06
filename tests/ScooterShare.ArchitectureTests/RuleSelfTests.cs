@@ -90,6 +90,21 @@ public sealed class RuleSelfTests
     }
 
     [Fact]
+    public void ReferencesOnly_WhenReferencingAnythingOutsideTheAllowList_ReportsViolation()
+    {
+        // Allow only Beta's own contracts: its BuildingBlocks references must then be reported.
+        var violations = ArchitectureRules.ReferencesOnly(Beta, new HashSet<string>(StringComparer.Ordinal) { "ScooterShare.Modules.Beta.Contracts" });
+
+        violations.ShouldNotBeEmpty();
+        violations.ShouldAllBe(v => v.Contains("ScooterShare.BuildingBlocks.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ReferencesOnly_WhenEveryReferenceIsAllowed_ReportsNothing() =>
+        ArchitectureRules.ReferencesOnly(BetaContracts, new HashSet<string>(StringComparer.Ordinal) { "ScooterShare.BuildingBlocks.Contracts" })
+            .ShouldBeEmpty();
+
+    [Fact]
     public void InfrastructureDependencies_WhenAssemblyUsesEfAndMassTransit_ReportsViolation()
     {
         var infrastructure = typeof(BuildingBlocks.Infrastructure.Persistence.ModuleDbContext).Assembly;

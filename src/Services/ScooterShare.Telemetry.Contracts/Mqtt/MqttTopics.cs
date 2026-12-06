@@ -18,6 +18,10 @@ public static class MqttTopics
 
     public static string Telemetry(Guid vehicleId) => For(vehicleId, "telemetry");
 
+    public static string Status(Guid vehicleId) => For(vehicleId, "status");
+
+    public static string Events(Guid vehicleId) => For(vehicleId, "events");
+
     public static string CommandsFor(Guid vehicleId) => For(vehicleId, Commands);
 
     /// <summary><c>v1/scooters/{vehicleId}/{suffix}</c>.</summary>
