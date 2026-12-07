@@ -43,7 +43,7 @@
 
   <!-- Redis client (MIT). Stays on 2.x: AspNetCore.HealthChecks.Redis 9.0.0 is built against 2.x. -->
   <ItemGroup>
-    <PackageVersion Include="StackExchange.Redis" Version="2.13.23" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
   </ItemGroup>
 
   <!-- MQTT client (MIT, .NET Foundation). Used only by the Telemetry service; the monolith never talks MQTT. -->
